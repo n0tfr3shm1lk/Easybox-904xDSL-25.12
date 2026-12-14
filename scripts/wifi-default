@@ -1,0 +1,17 @@
+#!/bin/sh
+# Restore the default wireless configuration.
+# OpenWrt 25.12: "wifi config" and "wifi reload" replace the old "wifi up".
+
+if [ -f /etc/config/wireless ]; then
+	cp /etc/config/wireless /etc/config/wireless.bak
+	rm -f /etc/config/wireless
+fi
+
+wifi config
+wifi reload
+[ -x /etc/init.d/uhttpd ] && /etc/init.d/uhttpd reload
+
+echo "........................................................................."
+echo "Done! The default WiFi values have been restored (old file: wireless.bak)."
+echo "........................................................................."
+exit 0

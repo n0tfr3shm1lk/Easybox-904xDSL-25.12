@@ -1,0 +1,19 @@
+#!/bin/sh
+# Enable the 5 GHz radio only (wl000).
+
+if [ -z "$(uci -q get wireless.wl000)" ]; then
+	echo "wifi-5ghz-on: no wireless.wl000 section"
+	exit 1
+fi
+
+uci set wireless.wl000.disabled='0'
+if [ -n "$(uci -q get wireless.default_wl000)" ]; then
+	uci set wireless.default_wl000.disabled='0'
+fi
+uci commit wireless
+wifi reload
+
+echo ".........................................."
+echo "WiFi 5 GHz is enabled."
+echo ".........................................."
+exit 0

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Disable both radios (wl000 = 5 GHz, wl010 = 2.4 GHz).
+# OpenWrt 25.12: "wifi reload" applies the UCI change.
+
+for sec in wl000 wl010; do
+	if [ -z "$(uci -q get wireless.$sec)" ]; then
+		echo "wifi-off: no wireless.$sec section, skipping"
+		continue
+	fi
+	uci set wireless.$sec.disabled='1'
+	if [ -n "$(uci -q get wireless.default_$sec)" ]; then
+		uci set wireless.default_$sec.disabled='1'
+	fi
+done
+
+uci commit wireless
+wifi reload
+
+echo "............................................"
+echo "2.4 GHz and 5 GHz WiFi networks are disabled."
+echo "............................................"
+exit 0

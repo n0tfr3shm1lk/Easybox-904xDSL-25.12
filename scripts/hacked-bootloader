@@ -1,0 +1,53 @@
+#!/bin/sh
+# Install the hacked bootloader on the VGV952CJW33-E-IR.
+#
+# Changed for OpenWrt 25.12 / Linux 6.12:
+#  - "flash_eraseall" no longer exists in mtd-utils, "flash_erase" is used
+#  - the image is checked before it is written
+#  - the script asks for confirmation, because a bad bootloader bricks the router
+#
+# Usage: hacked-bootloader yes
+
+TARGET_HOST='www.smp.ugu.pl'
+IMAGE_URL="http://$TARGET_HOST/u-boot.lq"
+IMAGE='u-boot.lq'
+
+if [ "$1" != "yes" ]; then
+	echo "This writes a new bootloader to /dev/mtd0."
+	echo "A wrong image bricks the router. Run again with: $0 yes"
+	exit 1
+fi
+
+if ! ping -c 3 "$TARGET_HOST" >/dev/null 2>&1; then
+	echo "Internet offline or host unreachable. Aborting!"
+	exit 1
+fi
+
+if command -v wget >/dev/null 2>&1; then
+	wget -O "$IMAGE" "$IMAGE_URL" || exit 1
+elif command -v curl >/dev/null 2>&1; then
+	curl -fsS -o "$IMAGE" "$IMAGE_URL" || exit 1
+else
+	echo "neither wget nor curl is installed"
+	exit 1
+fi
+
+if [ ! -s "$IMAGE" ]; then
+	echo "download failed or empty"
+	exit 1
+fi
+
+if command -v flash_erase >/dev/null 2>&1; then
+	flash_erase /dev/mtd0 0 0 || exit 1
+elif command -v flash_eraseall >/dev/null 2>&1; then
+	flash_eraseall /dev/mtd0 || exit 1
+else
+	echo "mtd-utils (flash_erase) not installed: apk add mtd-utils"
+	exit 1
+fi
+
+nandwrite -p /dev/mtd0 "$IMAGE" || exit 1
+rm -f "$IMAGE"
+
+echo "Hacked bootloader is installed!"
+exit 0

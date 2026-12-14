@@ -1,0 +1,16 @@
+#!/bin/sh
+# Switch the red power LED off.
+
+LED=/sys/class/leds/VGV952CJW33:red:power/brightness
+
+if [ ! -e "$LED" ]; then
+	LED="$(find /sys/class/leds -name brightness -path '*red*power*' 2>/dev/null | head -n 1)"
+fi
+
+if [ -z "$LED" ] || [ ! -e "$LED" ]; then
+	echo "red-led-off: red power LED not found"
+	exit 1
+fi
+
+echo 0 > "$LED"
+exit 0

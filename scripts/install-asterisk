@@ -1,0 +1,27 @@
+#!/bin/sh
+# Install Asterisk with the FXS channel driver (VPE build) on OpenWrt 25.12.
+#
+# The package list of the 21.02 image is not valid any more: apk resolves the
+# module dependencies itself, and package names differ between feed versions.
+# Packages that are missing in the current telephony feed are reported, the
+# install continues.
+
+apk update || { echo "install-asterisk: apk update failed"; exit 1; }
+
+for pkg in asterisk asterisk-chan-lantiq asterisk-chan-sip asterisk-res-rtp-asterisk; do
+	if apk add "$pkg"; then
+		echo "installed: $pkg"
+	else
+		echo "not available: $pkg"
+	fi
+done
+
+uci -q get asterisk.general >/dev/null 2>&1 || uci set asterisk.general=general
+uci set asterisk.general.enabled='1'
+uci commit asterisk
+[ -x /etc/init.d/asterisk ] && /etc/init.d/asterisk restart
+
+echo ".............................."
+echo "Done! Asterisk installed."
+echo ".............................."
+exit 0

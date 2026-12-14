@@ -1,0 +1,18 @@
+#!/bin/sh
+# Switch the red power LED on.
+# The LED label comes from the device tree; if it changed, the first
+# "red:power" LED is used.
+
+LED=/sys/class/leds/VGV952CJW33:red:power/brightness
+
+if [ ! -e "$LED" ]; then
+	LED="$(find /sys/class/leds -name brightness -path '*red*power*' 2>/dev/null | head -n 1)"
+fi
+
+if [ -z "$LED" ] || [ ! -e "$LED" ]; then
+	echo "red-led-on: red power LED not found"
+	exit 1
+fi
+
+echo 1 > "$LED"
+exit 0

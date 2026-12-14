@@ -1,0 +1,16 @@
+# build tree created by ./build.sh (OPENWRT_TAG, SRC)
+openwrt-25.12/
+
+# artifacts if OpenWrt is built in this directory
+.config
+.config.old
+dl/
+build_dir/
+staging_dir/
+tmp/
+logs/
+bin/targets/
+.key-build*
+key-build*
+*.pyc
+__pycache__/

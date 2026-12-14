@@ -1,0 +1,14 @@
+#!/bin/sh
+# Show the plain WAN interface on the LCD.
+# OpenWrt 25.12 uses DSA: the WAN netdev is "wan" (it was "eth0.2" in 21.02).
+
+CONF=/etc/lcd4linux.conf
+
+if [ ! -f "$CONF" ]; then
+	echo "lcd-wan: $CONF not found"
+	exit 1
+fi
+
+sed -i 's|pppoe-wan|wan|g' "$CONF"
+echo "lcd-wan: LCD now shows the wan interface"
+exit 0

@@ -1,0 +1,49 @@
+#!/bin/sh
+# Set 40 MHz bandwidth on both radios (wl000 = 5 GHz, wl010 = 2.4 GHz).
+# Needs the vendor Ralink driver from the easybox904 feed; "iwpriv" is not
+# part of a standard OpenWrt 25.12 image.
+
+if ! command -v iwpriv >/dev/null 2>&1; then
+	echo "wifi-speed: iwpriv not found, install the easybox904 wifi driver feed first."
+	exit 1
+fi
+
+iwpriv wl000 set Enable=0
+iwpriv wl000 set RadioOn=0
+iwpriv wl010 set Enable=0
+iwpriv wl010 set RadioOn=0
+sleep 1
+
+iwpriv wl000 set HtBw=1
+iwpriv wl010 set HtBw=1
+sleep 1
+
+iwpriv wl000 set TxPower=20
+iwpriv wl010 set TxPower=20
+sleep 1
+
+iwpriv wl000 set Channel=108
+iwpriv wl000 set HtMcs=33
+sleep 1
+
+iwpriv wl000 set HtTxStream=3
+iwpriv wl010 set HtTxStream=3
+sleep 1
+
+iwpriv wl000 set AP2040Rescan=1
+iwpriv wl010 set AP2040Rescan=1
+sleep 2
+
+iwpriv wl000 set TxPower=100
+iwpriv wl010 set TxPower=100
+sleep 2
+
+iwpriv wl000 set Enable=1
+iwpriv wl000 set RadioOn=1
+iwpriv wl010 set Enable=1
+iwpriv wl010 set RadioOn=1
+
+echo "................................................"
+echo "WiFi 2.4 GHz and 5 GHz - 40 MHz bandwidth."
+echo "................................................"
+exit 0

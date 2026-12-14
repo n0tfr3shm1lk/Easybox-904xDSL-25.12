@@ -1,0 +1,17 @@
+#!/bin/sh
+# Print the CPU temperature in degrees Celsius.
+# The old script wrote a temporary file "plik.txt" in the current directory;
+# this version only prints the value.
+
+SENSOR="$(find /sys/class/hwmon -name temp1_input 2>/dev/null | head -n 1)"
+
+if [ -z "$SENSOR" ]; then
+	echo "temp-show: no temperature sensor found" >&2
+	exit 1
+fi
+
+RAW="$(cat "$SENSOR")"
+
+# hwmon reports millidegrees
+echo $((RAW / 1000))
+exit 0

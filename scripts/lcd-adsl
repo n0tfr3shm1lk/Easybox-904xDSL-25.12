@@ -1,0 +1,15 @@
+#!/bin/sh
+# Show the PPPoE (ADSL/VDSL) WAN interface on the LCD.
+# The old script switched "eth0.2"; OpenWrt 25.12 uses DSA, so the WAN netdev
+# is "wan" and the PPPoE interface is "pppoe-wan".
+
+CONF=/etc/lcd4linux.conf
+
+if [ ! -f "$CONF" ]; then
+	echo "lcd-adsl: $CONF not found"
+	exit 1
+fi
+
+sed -i 's|\bwan\b|pppoe-wan|g' "$CONF"
+echo "lcd-adsl: LCD now shows the pppoe-wan interface"
+exit 0

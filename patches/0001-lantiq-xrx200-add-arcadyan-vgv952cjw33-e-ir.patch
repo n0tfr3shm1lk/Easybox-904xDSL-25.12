@@ -1,0 +1,1509 @@
+diff --git a/target/linux/lantiq/files/arch/mips/boot/dts/lantiq/vr9_arcadyan_vgv952cjw33-e-ir.dts b/target/linux/lantiq/files/arch/mips/boot/dts/lantiq/vr9_arcadyan_vgv952cjw33-e-ir.dts
+new file mode 100644
+index 0000000..dd654d6
+--- /dev/null
++++ b/target/linux/lantiq/files/arch/mips/boot/dts/lantiq/vr9_arcadyan_vgv952cjw33-e-ir.dts
+@@ -0,0 +1,12 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "vr9_arcadyan_vgv952cjw33-e-ir.dtsi"
++
++/ {
++	model = "Arcadyan / Astoria Easybox 904 xDSL (VGV952CJW33-E-IR)";
++	compatible = "arcadyan,vgv952cjw33-e-ir", "lantiq,xway", "lantiq,vr9";
++
++	chosen {
++		bootargs = "console=ttyLTQ0,115200 ubi.mtd=ubi ubi.block=0,rootfs root=/dev/ubiblock0_0 rootfstype=squashfs rootwait";
++	};
++};
+diff --git a/target/linux/lantiq/files/arch/mips/boot/dts/lantiq/vr9_arcadyan_vgv952cjw33-e-ir.dtsi b/target/linux/lantiq/files/arch/mips/boot/dts/lantiq/vr9_arcadyan_vgv952cjw33-e-ir.dtsi
+new file mode 100644
+index 0000000..7d46c7b
+--- /dev/null
++++ b/target/linux/lantiq/files/arch/mips/boot/dts/lantiq/vr9_arcadyan_vgv952cjw33-e-ir.dtsi
+@@ -0,0 +1,542 @@
++// SPDX-License-Identifier: GPL-2.0
++/dts-v1/;
++
++#include "vr9.dtsi"
++
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/mips/lantiq_rcu_gphy.h>
++
++/ {
++	model = "Arcadyan VGV952CJW33-E-IR (EasyBox 904 xDSL)";
++	compatible = "arcadyan,vgv952cjw33-e-ir", "lantiq,xway", "lantiq,vr9";
++
++	aliases {
++		led-boot = &power_red;
++		led-failsafe = &power_red;
++		led-running = &power_red;
++		led-upgrade = &power_red;
++	};
++
++	memory@0 {
++		device_type = "memory";
++		reg = <0x0 0x8000000>;
++	};
++
++	keys {
++		compatible = "gpio-keys-polled";
++		poll-interval = <100>;
++
++		wps {
++			label = "wps";
++			gpios = <&gpio 3 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_WPS_BUTTON>;
++		};
++
++		reset {
++			label = "reset";
++			gpios = <&gpio 40 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_RESTART>;
++		};
++	};
++
++	/*
++	 * USB 5V power supply controlled via GPIO 33.
++	 * Shared by both USB host controllers (usb0 and usb1).
++	 */
++	usb_vbus: regulator-usb-vbus {
++		compatible = "regulator-fixed";
++		regulator-name = "USB_VBUS";
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		gpio = <&gpio 33 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		power_red: power {
++			label = "red:power";
++			gpios = <&gpio 31 GPIO_ACTIVE_HIGH>;
++			default-state = "keep";
++		};
++	};
++	
++	/*
++	 * LCD panel backlight controlled via GPIO 28.
++	 * Kept off by default at boot; controllable via /sys/class/backlight/backlight/brightness.
++	 */
++	backlight: backlight {
++		compatible = "gpio-backlight";
++		gpios = <&gpio 28 GPIO_ACTIVE_HIGH>;
++	};
++
++	/*
++	 * Bit-banged SPI bus driving the 74HC595 shift register (8-bit output expander).
++	 * Controls board relays (DSL/WAN mode, Annex filters, TAE routing) and touchpad reset.
++	 */
++	spi {
++		compatible = "spi-gpio";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		sck-gpios = <&gpio 29 GPIO_ACTIVE_HIGH>;
++		mosi-gpios = <&gpio 30 GPIO_ACTIVE_HIGH>;
++		cs-gpios = <&gpio 39 GPIO_ACTIVE_HIGH>;
++		num-chipselects = <1>;
++
++		/*
++		 * 74HC595 Shift Register pin mapping:
++		 *   Pin 2: Capacitive touch controller reset (active low)
++		 *   Pin 4: Relay 1 - Switch DSL/WAN port between xDSL and 1Gbps Ethernet
++		 *   Pin 5: Relays 2 & 3 - DSL line filter (Annex J)
++		 *   Pin 6: Relay 5 - Switch DSL line between ISDN modem and Si3050 (Annex B)
++		 *   Pin 7: Relay 4 - Switch TAE phone jacks (N/F) between analog line and Lantiq SLIC
++		 */
++		hc595: gpio-spi@0 {
++			compatible = "fairchild,74hc595";
++			reg = <0>;
++			registers-number = <1>;
++			spi-max-frequency = <1000000>;
++			gpio-controller;
++			#gpio-cells = <2>;
++
++			/* Pin 0: Unknown function, keep high by default */
++			out0-hog {
++				gpio-hog;
++				gpios = <0 GPIO_ACTIVE_HIGH>;
++				output-high;
++				line-name = "hc595_0";
++			};
++
++			/* Pin 1: Unknown function, keep high by default */
++			out1-hog {
++				gpio-hog;
++				gpios = <1 GPIO_ACTIVE_HIGH>;
++				output-high;
++				line-name = "hc595_1";
++			};
++
++			/* Pin 3: Unknown function, keep high by default */
++			out3-hog {
++				gpio-hog;
++				gpios = <3 GPIO_ACTIVE_HIGH>;
++				output-high;
++				line-name = "hc595_3";
++			};
++
++			/* Pin 4: Relay 1 - Enable xDSL path on WAN/DSL combo port */
++			dsl-en-hog {
++				gpio-hog;
++				gpios = <4 GPIO_ACTIVE_LOW>;
++				output-high;
++				line-name = "dsl_en";
++			};
++
++			/* Pin 5: Relays 2 & 3 - Enable Annex J DSL line filter */
++			annexj-hog {
++				gpio-hog;
++				gpios = <5 GPIO_ACTIVE_HIGH>;
++				output-high;
++				line-name = "annexj";
++			};
++
++			/* Pin 6: Relay 5 - Select Annex B / ISDN modem path */
++			annexb-hog {
++				gpio-hog;
++				gpios = <6 GPIO_ACTIVE_HIGH>;
++				output-high;
++				line-name = "annexb";
++			};
++
++			/* Pin 7: Relay 4 - Switch TAE phone jacks (N/F) between analog DSL line and XS1 output from Lantiq SLIC */
++			annexa-hog {
++				gpio-hog;
++				// gpios = <7 GPIO_ACTIVE_LOW>;
++				gpios = <7 GPIO_ACTIVE_HIGH>;
++				output-high;
++				line-name = "annexa";
++			};
++		};
++	};
++
++	/*
++	 * Bit-banged I2C bus for the front-panel capacitive touch keypad controller.
++	 * Uses GPIO 19 (SDA) and GPIO 14 (SCL), with EXIN1 (GPIO 0 / IRQ 135) for interrupts.
++	 */
++	i2c {
++		compatible = "i2c-gpio";
++		#address-cells = <1>;
++		#size-cells = <0>;
++		sda-gpios = <&gpio 19 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		scl-gpios = <&gpio 14 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		i2c-gpio,delay-us = <5>;
++
++		/* Front-panel capacitive 5-way navigation touchpad (Arcadyan/Lantiq custom IC) */
++		touchpad@14 {
++			compatible = "lantiq,eb904_keypad";
++			reg = <0x14>;
++			interrupt-parent = <&icu0>;
++			interrupts = <135>;
++			eb904,interrupt-gpio = <&gpio 0 GPIO_ACTIVE_HIGH>; /* EXIN1 */
++			eb904,ctrl-rst-gpio = <&hc595 2 GPIO_ACTIVE_LOW>;  /* 74HC595 pin 2 */
++			eb904,alphas = /bits/ 8 <0x07 0x0a 0x0a 0x0a 0x07>; /* left, down, right, ok, up */
++			keypad,num-rows = <3>;
++			keypad,num-columns = <3>;
++			linux,keymap = <
++				MATRIX_KEY(0x0, 0x1, KEY_UP)     /* ROW0, COL1 */
++				MATRIX_KEY(0x1, 0x0, KEY_LEFT)   /* ROW1, COL0 */
++				MATRIX_KEY(0x1, 0x1, KEY_ENTER)  /* ROW1, COL1 */
++				MATRIX_KEY(0x1, 0x2, KEY_RIGHT)  /* ROW1, COL2 */
++				MATRIX_KEY(0x2, 0x1, KEY_DOWN)   /* ROW2, COL1 */
++			>;
++		};
++	};
++};
++
++&vmmc {
++	status = "okay";
++	gpios = <&gpio 37 GPIO_ACTIVE_HIGH>;   /* SLIC Reset */
++};
++
++&localbus {
++	ranges = <0 0 0x0       0x2000000
++		  1 0 0x2000000 0x1000000
++		  2 0 0x3000000 0x0000800>;
++
++	flash@1 {
++		compatible = "lantiq,nand-xway";
++		reg = <1 0x0 0x80>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++		lantiq,cs = <1>;
++
++		pinctrl-0 = <&nand_pins>, <&nand_cs1_pins>;
++		pinctrl-names = "default";
++
++		nand-on-flash-bbt;
++		no-subpage-writes;
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			partition@0 {
++				label = "uboot";
++				reg = <0x0 0x40000>;
++				read-only;
++			};
++
++			partition@40000 {
++				label = "rootfs1";
++				reg = <0x40000 0x3c00000>;
++			};
++
++			partition@3c40000 {
++				label = "kernel";
++				reg = <0x3c40000 0x500000>;
++			};
++
++			partition@4140000 {
++				label = "tmp1";
++				reg = <0x4140000 0x100000>;
++			};
++
++			partition@4240000 {
++				label = "tmp2";
++				reg = <0x4240000 0x200000>;
++			};
++
++			partition@4440000 {
++				label = "sysconfig";
++				reg = <0x4440000 0x100000>;
++			};
++
++			partition@4540000 {
++				label = "ubootconfig";
++				reg = <0x4540000 0x100000>;
++			};
++
++			partition@4640000 {
++				label = "fwdiag";
++				reg = <0x4640000 0xc0000>;
++			};
++
++			partition@4700000 {
++				label = "lcdimage";
++				reg = <0x4700000 0x300000>;
++			};
++
++			partition@4a00000 {
++				label = "mfgconfig";
++				reg = <0x4a00000 0x100000>;
++			};
++
++			partition@4b00000 {
++				label = "sipdata";
++				reg = <0x4b00000 0x100000>;
++			};
++
++			partition@4c00000 {
++				label = "voice";
++				reg = <0x4c00000 0x4000000>;
++			};
++
++			partition@8c00000 {
++				label = "ubi";
++				reg = <0x8c00000 0x13200000>;
++			};
++
++			partition@1be00000 {
++				label = "rootfs2";
++				reg = <0x1be00000 0x3c00000>;
++			};
++
++			partition@1fa00000 {
++				label = "kernel2";
++				reg = <0x1fa00000 0x500000>;
++			};
++
++			partition@1ff00000 {
++				label = "mystery";
++				reg = <0x1ff00000 0x100000>;
++			};
++		};
++	};
++
++	/*
++	 * Front-panel 320x240 TFT LCD display (ILI9341 controller) attached via EBU CS2
++	 * (BUSCON2 / ADDSEL2, 8-bit parallel 8080-style bus, 2 bytes data + 2 bytes command).
++	 */
++	display@2 {
++		compatible = "ilitek,ili9341_eb904";
++		reg = <2 0x0 0x4>;
++		status = "okay";
++		rotate = <270>;
++		fps = <30>;
++		bgr;
++		buswidth = <8>;
++		reset-gpios = <&gpio 6 GPIO_ACTIVE_LOW>;
++		/*
++		* removed because it will used by gpio-backlight
++		*/
++		/* led-gpios = <&gpio 28 GPIO_ACTIVE_HIGH>;
++		*/
++	};
++};
++
++&gpio {
++	pinctrl-names = "default";
++	pinctrl-0 = <&state_default>;
++
++	state_default: pinmux {
++		phy-rst {
++			lantiq,pins = "io37", "io44";
++			lantiq,pull = <0>;
++			lantiq,open-drain = <0>;
++			lantiq,output = <1>;
++		};
++
++		/* PCIe reset line (GPIO 38) for mini-PCIe WLAN card */
++		pcie-rst {
++			lantiq,pins = "io38";
++			lantiq,pull = <0>;
++			lantiq,output = <1>;
++		};
++
++		/* External interrupt EXIN1 muxing for the capacitive touchpad */
++		exin1 {
++			lantiq,groups = "exin1";
++			lantiq,function = "exin";
++		};
++
++		/* Touchpad interrupt pin (GPIO 1 / EXIN1) configuration */
++		conf_tp {
++			lantiq,pins = "io1";
++			lantiq,open-drain;
++			lantiq,pull = <0>;
++		};
++
++		/* Pull-ups for bit-banged SPI lines driving 74HC595 */
++		conf_spi {
++			lantiq,pins = "io29", "io30", "io39";
++			lantiq,pull = <2>;
++		};
++	};
++};
++
++/* Enable both internal USB 2.0 PHYs and DWC2 host controllers */
++&usb_phy0 {
++	status = "okay";
++};
++
++&usb_phy1 {
++	status = "okay";
++};
++
++&usb0 {
++	status = "okay";
++	vbus-supply = <&usb_vbus>;
++};
++
++&usb1 {
++	status = "okay";
++	vbus-supply = <&usb_vbus>;
++};
++
++&eth0 {
++	status = "okay";
++};
++
++&ppe {
++	status = "okay";
++};
++
++&gphy0 {
++	lantiq,gphy-mode = <GPHY_MODE_GE>;
++};
++
++&gswip {
++	pinctrl-0 = <&mdio_pins>;
++	pinctrl-names = "default";
++};
++
++&gswip_ports {
++	gswip_port0: port@0 {
++		reg = <0>;
++		label = "rtl8367_uplink";
++		phy-mode = "rgmii";
++
++		fixed-link {
++			speed = <1000>;
++			full-duplex;
++		};
++	};
++
++	port@4 {
++		reg = <4>;
++		label = "wan";
++		phy-mode = "internal";
++		phy-handle = <&phy13>;
++	};
++
++	/*
++	 * Internal RGMII link to the Ralink RT3883 WLAN SoC (iNIC).
++	 * Replaces legacy swconfig tx-delay = <3> (1500 ps) with standard DSA delay properties.
++	 */
++	port@5 {
++		reg = <5>;
++		label = "wlan";
++		phy-mode = "rgmii-id";
++		rx-internal-delay-ps = <0>;
++		tx-internal-delay-ps = <1500>;
++
++		fixed-link {
++			speed = <1000>;
++			full-duplex;
++		};
++	};
++};
++
++&gswip_mdio {
++	clock-frequency = <500000>;
++
++	phy13: ethernet-phy@13 {
++		reg = <0x13>;
++	};
++
++	switch@0 {
++		compatible = "realtek,rtl8367rb", "realtek,rtl8365mb";
++		reg = <0>;
++		dsa,member = <1 0>;
++		realtek,disable-leds;
++		realtek,mdio-start-op;
++
++		mdio {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			rtl_phy0: ethernet-phy@0 {
++				reg = <0>;
++			};
++
++			rtl_phy1: ethernet-phy@1 {
++				reg = <1>;
++			};
++
++			rtl_phy2: ethernet-phy@2 {
++				reg = <2>;
++			};
++
++			rtl_phy3: ethernet-phy@3 {
++				reg = <3>;
++			};
++
++			rtl_phy4: ethernet-phy@4 {
++				reg = <4>;
++			};
++		};
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				label = "lan1";
++				phy-handle = <&rtl_phy0>;
++			};
++
++			port@1 {
++				reg = <1>;
++				label = "lan2";
++				phy-handle = <&rtl_phy1>;
++			};
++
++			port@2 {
++				reg = <2>;
++				label = "lan3";
++				phy-handle = <&rtl_phy2>;
++			};
++
++			port@3 {
++				reg = <3>;
++				label = "lan4";
++				phy-handle = <&rtl_phy3>;
++			};
++
++			port@6 {
++				reg = <6>;
++				label = "cpu";
++				ethernet = <&gswip_port0>;
++				phy-mode = "rgmii-id";
++				tx-internal-delay-ps = <2000>;
++				rx-internal-delay-ps = <0>;
++
++				fixed-link {
++					speed = <1000>;
++					full-duplex;
++				};
++			};
++		};
++	};
++};
++
++/* Legacy 32-bit PCI controller is unused on this board */
++&pci0 {
++	status = "disabled";
++};
++
++/* PCIe root complex for the onboard mini-PCIe WLAN interface */
++&pcie0 {
++	pcie@0 {
++		reg = <0 0 0 0 0>;
++		#interrupt-cells = <1>;
++		#size-cells = <2>;
++		#address-cells = <3>;
++		device_type = "pci";
++	};
++};
++
+diff --git a/target/linux/lantiq/image/vr9.mk b/target/linux/lantiq/image/vr9.mk
+index a86b220..eb389e9 100644
+--- a/target/linux/lantiq/image/vr9.mk
++++ b/target/linux/lantiq/image/vr9.mk
+@@ -90,6 +90,29 @@ define Device/arcadyan_vgv7519-nor
+ endef
+ TARGET_DEVICES += arcadyan_vgv7519-nor
+ 
++define Device/arcadyan_vgv952cjw33-e-ir
++  $(Device/dsa-migration)
++  $(Device/NAND)
++  DEVICE_VENDOR := Arcadyan
++  DEVICE_MODEL := VGV952CJW33-E-IR
++  DEVICE_ALT0_VENDOR := Vodafone
++  DEVICE_ALT0_MODEL := Easybox 904xDSL
++  DEVICE_DTS := vr9_arcadyan_vgv952cjw33-e-ir
++  SUPPORTED_DEVICES += VGV952CJW33-E-IR
++  DEVICE_PACKAGES := kmod-usb-dwc2 wpad-basic-mbedtls \
++	xrx200-rev1.1-phy11g-firmware xrx200-rev1.2-phy11g-firmware
++  IMAGES := sysupgrade.bin
++endef
++TARGET_DEVICES += arcadyan_vgv952cjw33-e-ir
++
++define Device/arcadyan_vgv952cjw33-e-ir-vpe
++  $(Device/arcadyan_vgv952cjw33-e-ir)
++  DEVICE_VARIANT := VPE
++  DEVICE_ALT0_VARIANT := vpe
++  DEVICE_PACKAGES += kmod-ltq-tapi kmod-ltq-vmmc
++endef
++TARGET_DEVICES += arcadyan_vgv952cjw33-e-ir-vpe
++
+ define Device/arcadyan_vrv9510kwac23
+   $(Device/dsa-migration)
+   $(Device/NAND)
+diff --git a/target/linux/lantiq/patches-6.12/401-mtd-rawnand-xway-allow-disabling-subpage-writes.patch b/target/linux/lantiq/patches-6.12/401-mtd-rawnand-xway-allow-disabling-subpage-writes.patch
+new file mode 100644
+index 0000000..e26f954
+--- /dev/null
++++ b/target/linux/lantiq/patches-6.12/401-mtd-rawnand-xway-allow-disabling-subpage-writes.patch
+@@ -0,0 +1,39 @@
++From: OpenWrt device port for Arcadyan Easybox 904 xDSL
++Subject: [PATCH] mtd: rawnand: xway: allow disabling subpage writes from DT
++
++The Arcadyan Easybox 904 xDSL (and some other xRX200 boards) ship with an
++UBI volume that the vendor firmware formatted for whole NAND pages, i.e.
++with vid_hdr_offset equal to the page size (2048) and data_offset 4096.
++
++Modern UBI derives the expected header offsets from the MTD minimum I/O
++size.  Because the xRX200 NAND controller uses four ECC steps per 2048
++byte page, nand_base enables subpage writes and the minimum I/O size
++becomes 512, so attaching the vendor UBI fails with:
++
++  ubi0 error: validate_ec_hdr: bad VID header offset 2048, expected 512
++
++Add an opt-in device tree property "no-subpage-writes" that lets such a
++board force whole page writes, which keeps the minimum I/O size at 2048
++and makes the vendor UBI layout attachable.
++
++--- a/drivers/mtd/nand/raw/xway_nand.c
+++++ b/drivers/mtd/nand/raw/xway_nand.c
++@@ -211,6 +211,18 @@
++ 	    chip->ecc.algo == NAND_ECC_ALGO_UNKNOWN)
++ 		chip->ecc.algo = NAND_ECC_ALGO_HAMMING;
++ 
+++	/*
+++	 * Some boards (e.g. Arcadyan Easybox 904 xDSL) carry an UBI volume
+++	 * that the vendor firmware formatted for whole NAND pages, i.e. with
+++	 * vid_hdr_offset == page size.  UBI refuses to attach such a volume
+++	 * when the MTD device allows subpage writes, because it then expects
+++	 * a smaller header offset.  Allow such boards to disable subpage
+++	 * writes from the device tree.
+++	 */
+++	if (of_property_read_bool(nand_get_flash_node(chip),
+++				  "no-subpage-writes"))
+++		chip->options |= NAND_NO_SUBPAGE_WRITE;
+++
++ 	return 0;
++ }
++ 
+diff --git a/target/linux/lantiq/patches-6.12/402-dsa-gswip-mdio-clock-frequency.patch b/target/linux/lantiq/patches-6.12/402-dsa-gswip-mdio-clock-frequency.patch
+new file mode 100644
+index 0000000..636824f
+--- /dev/null
++++ b/target/linux/lantiq/patches-6.12/402-dsa-gswip-mdio-clock-frequency.patch
+@@ -0,0 +1,50 @@
++From: Jonas Albrecht <plonkbong100@protonmail.com>
++Subject: [PATCH] net: dsa: lantiq_gswip: allow configuring MDIO clock frequency via DT
++
++By default, the Lantiq GSWIP MDIO controller configures a fixed 2.5 MHz
++MDC clock (divider 0x09 from the 25 MHz base clock). Some external switch
++chips or board layouts require a lower MDIO bus frequency for reliable
++communication.
++
++Read the optional `clock-frequency` property from the GSWIP `mdio` child
++node to calculate and apply the corresponding clock divider, falling back
++to 2.5 MHz if omitted.
++
++Example DTS usage:
++
++	&gswip {
++		mdio {
++			#address-cells = <1>;
++			#size-cells = <0>;
++			clock-frequency = <1000000>;
++		};
++	};
++
++Signed-off-by: Jonas Albrecht <plonkbong100@protonmail.com>
++---
++--- a/drivers/net/dsa/lantiq_gswip.c
+++++ b/drivers/net/dsa/lantiq_gswip.c
++@@ -633,8 +633,21 @@ static int gswip_setup(struct dsa_switch
++ 	 */
++ 	gswip_mdio_w(priv, 0x0, GSWIP_MDIO_MDC_CFG0);
++ 
++-	/* Configure the MDIO Clock 2.5 MHz */
++-	gswip_mdio_mask(priv, 0xff, 0x09, GSWIP_MDIO_MDC_CFG1);
+++	/* Configure the MDIO Clock (default 2.5 MHz, optional via DTS) */
+++	{
+++		struct device_node *mdio_np;
+++		u32 freq, div = 0x09;
+++
+++		mdio_np = of_get_child_by_name(priv->dev->of_node, "mdio");
+++		if (mdio_np) {
+++			if (!of_property_read_u32(mdio_np, "clock-frequency", &freq) && freq > 0) {
+++				div = clamp_t(u32, DIV_ROUND_CLOSEST(25000000, freq) - 1, 0x01, 0xff);
+++				dev_info(priv->dev, "MDIO clock set to %u Hz (div 0x%02x)\n", freq, div);
+++			}
+++			of_node_put(mdio_np);
+++		}
+++		gswip_mdio_mask(priv, 0xff, div, GSWIP_MDIO_MDC_CFG1);
+++	}
++ 
++ 	/* bring up the mdio bus */
++ 	err = gswip_mdio(priv);
+diff --git a/target/linux/lantiq/patches-6.12/403-dsa-realtek-mdio-start-op.patch b/target/linux/lantiq/patches-6.12/403-dsa-realtek-mdio-start-op.patch
+new file mode 100644
+index 0000000..34a6d2d
+--- /dev/null
++++ b/target/linux/lantiq/patches-6.12/403-dsa-realtek-mdio-start-op.patch
+@@ -0,0 +1,150 @@
++From: Jonas Albrecht <plonkbong100@protonmail.com>
++Subject: [PATCH] net: dsa: realtek: mdio: add optional START_OP framing
++
++Older Realtek switch variants such as the RTL8367RB require explicit
++REALTEK_MDIO_START_OP frames before and after each SMI-over-MDIO phase,
++as well as a short settle delay after write operations so the switch
++latches the register data reliably.
++
++Add an optional boolean device tree property `realtek,mdio-start-op` to
++enable this framing per switch instance without affecting existing
++devices.
++
++Example DTS usage:
++
++	switch@29 {
++		compatible = "realtek,rtl8365mb";
++		reg = <29>;
++		realtek,mdio-start-op;
++	};
++
++Signed-off-by: Jonas Albrecht <plonkbong100@protonmail.com>
++---
++--- a/drivers/net/dsa/realtek/realtek-mdio.c
+++++ b/drivers/net/dsa/realtek/realtek-mdio.c
++@@ -21,6 +21,8 @@
++ 
++ #include <linux/module.h>
++ #include <linux/of.h>
+++#include <linux/property.h>
+++#include <linux/delay.h>
++ #include <linux/overflow.h>
++ #include <linux/regmap.h>
++ 
++@@ -48,20 +50,57 @@ static int realtek_mdio_write(void *ctx,
++ 	int ret;
++ 
++ 	mutex_lock(&bus->mdio_lock);
+++	
+++	if (priv->mdio_start_op) {
+++		ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_START_REG,
+++				 REALTEK_MDIO_START_OP);
+++		if (ret)
+++			goto out_unlock;
+++	}
++ 
++ 	ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_CTRL0_REG, REALTEK_MDIO_ADDR_OP);
++ 	if (ret)
++ 		goto out_unlock;
+++		
+++	if (priv->mdio_start_op) {
+++		ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_START_REG,
+++				 REALTEK_MDIO_START_OP);
+++		if (ret)
+++			goto out_unlock;
+++	}
++ 
++ 	ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_ADDRESS_REG, reg);
++ 	if (ret)
++ 		goto out_unlock;
+++		
+++	if (priv->mdio_start_op) {
+++		ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_START_REG,
+++				 REALTEK_MDIO_START_OP);
+++		if (ret)
+++			goto out_unlock;
+++	}
++ 
++ 	ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_DATA_WRITE_REG, val);
++ 	if (ret)
++ 		goto out_unlock;
+++		
+++	if (priv->mdio_start_op) {
+++		ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_START_REG,
+++				 REALTEK_MDIO_START_OP);
+++		if (ret)
+++			goto out_unlock;
+++	}
++ 
++ 	ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_CTRL1_REG, REALTEK_MDIO_WRITE_OP);
+++	if (ret)
+++		goto out_unlock;
+++
+++	if (priv->mdio_start_op) {
+++		/* Clock out final MDC cycles so RTL8367RB latches the write */
+++		ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_START_REG,
+++				 REALTEK_MDIO_START_OP);
+++		udelay(50);
+++	}
++ 
++ out_unlock:
++ 	mutex_unlock(&bus->mdio_lock);
++@@ -76,18 +115,46 @@ static int realtek_mdio_read(void *ctx,
++ 	int ret;
++ 
++ 	mutex_lock(&bus->mdio_lock);
+++	
+++	if (priv->mdio_start_op) {
+++		ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_START_REG,
+++				 REALTEK_MDIO_START_OP);
+++		if (ret)
+++			goto out_unlock;
+++	}
++ 
++ 	ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_CTRL0_REG, REALTEK_MDIO_ADDR_OP);
++ 	if (ret)
++ 		goto out_unlock;
+++		
+++	if (priv->mdio_start_op) {
+++		ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_START_REG,
+++				 REALTEK_MDIO_START_OP);
+++		if (ret)
+++			goto out_unlock;
+++	}
++ 
++ 	ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_ADDRESS_REG, reg);
++ 	if (ret)
++ 		goto out_unlock;
++ 
+++	if (priv->mdio_start_op) {
+++		ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_START_REG,
+++				 REALTEK_MDIO_START_OP);
+++		if (ret)
+++			goto out_unlock;
+++	}
+++
++ 	ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_CTRL1_REG, REALTEK_MDIO_READ_OP);
++ 	if (ret)
++ 		goto out_unlock;
+++		
+++	if (priv->mdio_start_op) {
+++		ret = bus->write(bus, priv->mdio_addr, REALTEK_MDIO_START_REG,
+++				 REALTEK_MDIO_START_OP);
+++		if (ret)
+++			goto out_unlock;
+++	}
++ 
++ 	ret = bus->read(bus, priv->mdio_addr, REALTEK_MDIO_DATA_READ_REG);
++ 	if (ret >= 0) {
++@@ -130,7 +197,11 @@ int realtek_mdio_probe(struct mdio_devic
++ 
++ 	priv->bus = mdiodev->bus;
++ 	priv->mdio_addr = mdiodev->addr;
+++	priv->mdio_start_op = device_property_read_bool(dev, "realtek,mdio-start-op");
++ 	priv->write_reg_noack = realtek_mdio_write;
+++	
+++	if (priv->mdio_start_op)
+++		dev_info(dev, "using MDIO START_OP framing on addr %d\n", mdiodev->addr);
++ 
++ 	ret = rtl83xx_register_switch(priv);
++ 	if (ret) {
+diff --git a/target/linux/lantiq/patches-6.12/404-dsa-realtek-add-mdio-start-op-field.patch b/target/linux/lantiq/patches-6.12/404-dsa-realtek-add-mdio-start-op-field.patch
+new file mode 100644
+index 0000000..6f5c2ee
+--- /dev/null
++++ b/target/linux/lantiq/patches-6.12/404-dsa-realtek-add-mdio-start-op-field.patch
+@@ -0,0 +1,19 @@
++From: Jonas Albrecht <plonkbong100@protonmail.com>
++Subject: [PATCH] net: dsa: realtek: mdio: add optional START_OP framing
++
++add: bool mdio_start_op; 
++in: struct realtek_priv {
++for the dsa-realtek-mdio-rtl8367rb patch
++
++Signed-off-by: Jonas Albrecht <plonkbong100@protonmail.com>
++---
++--- a/drivers/net/dsa/realtek/realtek.h
+++++ b/drivers/net/dsa/realtek/realtek.h
++@@ -77,6 +77,7 @@ struct realtek_priv {
++ 	struct mii_bus		*user_mii_bus;
++ 	struct mii_bus		*bus;
++ 	int			mdio_addr;
+++	bool		mdio_start_op;
++ 
++ 	const struct realtek_variant *variant;
++ 
+diff --git a/target/linux/lantiq/patches-6.12/405-dsa-realtek-16bit-regmap-rtl8367rb.patch b/target/linux/lantiq/patches-6.12/405-dsa-realtek-16bit-regmap-rtl8367rb.patch
+new file mode 100644
+index 0000000..fcc4123
+--- /dev/null
++++ b/target/linux/lantiq/patches-6.12/405-dsa-realtek-16bit-regmap-rtl8367rb.patch
+@@ -0,0 +1,28 @@
++From: Jonas Albrecht <plonkbong100@protonmail.com>
++Subject: [PATCH] net: dsa: realtek: rtl83xx: use 16 reg_bits for RTL8367RB
++
++While older Realtek switches default to 10-bit register addressing in
++the regmap configuration, the RTL8367RB uses full 16-bit register
++addresses (such as 0x13c2) that would otherwise be truncated.
++
++Keep the default `reg_bits = 10` for all other switches and override
++`rc.reg_bits = 16` only when the device tree node is compatible with
++`realtek,rtl8367rb`.
++
++Adapted to Linux 6.12 (rtl83xx.c uses mutex_init instead of
++devm_mutex_init).
++
++Signed-off-by: Jonas Albrecht <plonkbong100@protonmail.com>
++---
++--- a/drivers/net/dsa/realtek/rtl83xx.c
+++++ b/drivers/net/dsa/realtek/rtl83xx.c
++@@ -155,6 +155,9 @@
++ 
++ 	mutex_init(&priv->map_lock);
++ 
+++	if (of_device_is_compatible(dev->of_node, "realtek,rtl8367rb"))
+++		rc.reg_bits = 16;
+++
++ 	rc.lock_arg = priv;
++ 	priv->map = devm_regmap_init(dev, NULL, priv, &rc);
++ 	if (IS_ERR(priv->map)) {
+diff --git a/target/linux/lantiq/patches-6.12/406-dsa-realtek-rtl8367rb-support.patch b/target/linux/lantiq/patches-6.12/406-dsa-realtek-rtl8367rb-support.patch
+new file mode 100644
+index 0000000..916c3c5
+--- /dev/null
++++ b/target/linux/lantiq/patches-6.12/406-dsa-realtek-rtl8367rb-support.patch
+@@ -0,0 +1,455 @@
++From: Jonas Albrecht <plonkbong100@protonmail.com>
++Subject: [PATCH] net: dsa: realtek: rtl8365mb: add RTL8367RB (0x6000) support
++
++Add support for the Realtek RTL8367RB (chip ID 0x6000, version 0x1000)
++switch to the rtl8365mb DSA driver:
++
++- Add the vendor initialization register sequence (jam table) for the
++  RTL8367RB.
++- Register the RTL8367RB chip info entry and external RGMII interfaces.
++- Use direct PHY register access (base 0x2000) and BIT(2) busy polling
++  instead of OCP indirect addressing used by newer variants.
++- Configure external RGMII interface drive strength and timing registers
++  (0x1303 / 0x1304) for extint 0 and 1.
++- Unlock chip initialization via register 0x13c2 and skip the common
++  jam table intended for 0x6367-based switches.
++
++Signed-off-by: Jonas Albrecht <plonkbong100@protonmail.com>
++---
++--- a/drivers/net/dsa/realtek/rtl8365mb.c
+++++ b/drivers/net/dsa/realtek/rtl8365mb.c
++@@ -632,6 +632,220 @@ static const struct rtl8365mb_jam_tbl_en
++ 	{ 0x13F0, 0x0000 },
++ };
++ 
+++static const struct rtl8365mb_jam_tbl_entry rtl8365mb_init_jam_8367rb[] = {
+++	{0x1B03, 0x0876}, {0x1200, 0x7FC4}, {0x0301, 0x0026}, {0x1722, 0x0E14},
+++	{0x205F, 0x0002}, {0x2059, 0x1A00}, {0x205F, 0x0000}, {0x207F, 0x0002},
+++	{0x2077, 0x0000}, {0x2078, 0x0000}, {0x2079, 0x0000}, {0x207A, 0x0000},
+++	{0x207B, 0x0000}, {0x207F, 0x0000}, {0x205F, 0x0002}, {0x2053, 0x0000},
+++	{0x2054, 0x0000}, {0x2055, 0x0000}, {0x2056, 0x0000}, {0x2057, 0x0000},
+++	{0x205F, 0x0000}, {0x12A4, 0x110A}, {0x12A6, 0x150A}, {0x13F1, 0x0013},
+++	{0x13F4, 0x0010}, {0x13F5, 0x0000}, {0x0018, 0x0F00}, {0x0038, 0x0F00},
+++	{0x0058, 0x0F00}, {0x0078, 0x0F00}, {0x0098, 0x0F00}, {0x12B6, 0x0C02},
+++	{0x12B7, 0x030F}, {0x12B8, 0x11FF}, {0x12BC, 0x0004}, {0x1362, 0x0115},
+++	{0x1363, 0x0002}, {0x1363, 0x0000}, {0x133F, 0x0030}, {0x133E, 0x000E},
+++	{0x221F, 0x0007}, {0x221E, 0x002D}, {0x2218, 0xF030}, {0x221F, 0x0007},
+++	{0x221E, 0x0023}, {0x2216, 0x0005}, {0x2215, 0x00B9}, {0x2219, 0x0044},
+++	{0x2215, 0x00BA}, {0x2219, 0x0020}, {0x2215, 0x00BB}, {0x2219, 0x00C1},
+++	{0x2215, 0x0148}, {0x2219, 0x0096}, {0x2215, 0x016E}, {0x2219, 0x0026},
+++	{0x2216, 0x0000}, {0x2216, 0x0000}, {0x221E, 0x002D}, {0x2218, 0xF010},
+++	{0x221F, 0x0007}, {0x221E, 0x0020}, {0x2215, 0x0D00}, {0x221F, 0x0000},
+++	{0x221F, 0x0000}, {0x2217, 0x2160}, {0x221F, 0x0001}, {0x2210, 0xF25E},
+++	{0x221F, 0x0007}, {0x221E, 0x0042}, {0x2215, 0x0F00}, {0x2215, 0x0F00},
+++	{0x2216, 0x7408}, {0x2215, 0x0E00}, {0x2215, 0x0F00}, {0x2215, 0x0F01},
+++	{0x2216, 0x4000}, {0x2215, 0x0E01}, {0x2215, 0x0F01}, {0x2215, 0x0F02},
+++	{0x2216, 0x9400}, {0x2215, 0x0E02}, {0x2215, 0x0F02}, {0x2215, 0x0F03},
+++	{0x2216, 0x7408}, {0x2215, 0x0E03}, {0x2215, 0x0F03}, {0x2215, 0x0F04},
+++	{0x2216, 0x4008}, {0x2215, 0x0E04}, {0x2215, 0x0F04}, {0x2215, 0x0F05},
+++	{0x2216, 0x9400}, {0x2215, 0x0E05}, {0x2215, 0x0F05}, {0x2215, 0x0F06},
+++	{0x2216, 0x0803}, {0x2215, 0x0E06}, {0x2215, 0x0F06}, {0x2215, 0x0D00},
+++	{0x2215, 0x0100}, {0x221F, 0x0001}, {0x2210, 0xF05E}, {0x221F, 0x0000},
+++	{0x2217, 0x2100}, {0x221F, 0x0000}, {0x220D, 0x0003}, {0x220E, 0x0015},
+++	{0x220D, 0x4003}, {0x220E, 0x0006}, {0x221F, 0x0000}, {0x2200, 0x1340},
+++	{0x133F, 0x0010}, {0x12A0, 0x0058}, {0x12A1, 0x0058}, {0x133E, 0x000E},
+++	{0x133F, 0x0030}, {0x221F, 0x0000}, {0x2210, 0x0166}, {0x221F, 0x0000},
+++	{0x133E, 0x000E}, {0x133F, 0x0010}, {0x133F, 0x0030}, {0x133E, 0x000E},
+++	{0x221F, 0x0005}, {0x2205, 0xFFF6}, {0x2206, 0x0080}, {0x2205, 0x8B6E},
+++	{0x2206, 0x0000}, {0x220F, 0x0100}, {0x2205, 0x8000}, {0x2206, 0x0280},
+++	{0x2206, 0x28F7}, {0x2206, 0x00E0}, {0x2206, 0xFFF7}, {0x2206, 0xA080},
+++	{0x2206, 0x02AE}, {0x2206, 0xF602}, {0x2206, 0x0153}, {0x2206, 0x0201},
+++	{0x2206, 0x6602}, {0x2206, 0x80B9}, {0x2206, 0xE08B}, {0x2206, 0x8CE1},
+++	{0x2206, 0x8B8D}, {0x2206, 0x1E01}, {0x2206, 0xE18B}, {0x2206, 0x8E1E},
+++	{0x2206, 0x01A0}, {0x2206, 0x00E7}, {0x2206, 0xAEDB}, {0x2206, 0xEEE0},
+++	{0x2206, 0x120E}, {0x2206, 0xEEE0}, {0x2206, 0x1300}, {0x2206, 0xEEE0},
+++	{0x2206, 0x2001}, {0x2206, 0xEEE0}, {0x2206, 0x2166}, {0x2206, 0xEEE0},
+++	{0x2206, 0xC463}, {0x2206, 0xEEE0}, {0x2206, 0xC5E8}, {0x2206, 0xEEE0},
+++	{0x2206, 0xC699}, {0x2206, 0xEEE0}, {0x2206, 0xC7C2}, {0x2206, 0xEEE0},
+++	{0x2206, 0xC801}, {0x2206, 0xEEE0}, {0x2206, 0xC913}, {0x2206, 0xEEE0},
+++	{0x2206, 0xCA30}, {0x2206, 0xEEE0}, {0x2206, 0xCB3E}, {0x2206, 0xEEE0},
+++	{0x2206, 0xDCE1}, {0x2206, 0xEEE0}, {0x2206, 0xDD00}, {0x2206, 0xEEE2},
+++	{0x2206, 0x0001}, {0x2206, 0xEEE2}, {0x2206, 0x0100}, {0x2206, 0xEEE4},
+++	{0x2206, 0x8860}, {0x2206, 0xEEE4}, {0x2206, 0x8902}, {0x2206, 0xEEE4},
+++	{0x2206, 0x8C00}, {0x2206, 0xEEE4}, {0x2206, 0x8D30}, {0x2206, 0xEEEA},
+++	{0x2206, 0x1480}, {0x2206, 0xEEEA}, {0x2206, 0x1503}, {0x2206, 0xEEEA},
+++	{0x2206, 0xC600}, {0x2206, 0xEEEA}, {0x2206, 0xC706}, {0x2206, 0xEE85},
+++	{0x2206, 0xEE00}, {0x2206, 0xEE85}, {0x2206, 0xEF00}, {0x2206, 0xEE8B},
+++	{0x2206, 0x6750}, {0x2206, 0xEE8B}, {0x2206, 0x6632}, {0x2206, 0xEE8A},
+++	{0x2206, 0xD448}, {0x2206, 0xEE8A}, {0x2206, 0xD548}, {0x2206, 0xEE8A},
+++	{0x2206, 0xD649}, {0x2206, 0xEE8A}, {0x2206, 0xD7F8}, {0x2206, 0xEE8B},
+++	{0x2206, 0x85E2}, {0x2206, 0xEE8B}, {0x2206, 0x8700}, {0x2206, 0xEEFF},
+++	{0x2206, 0xF600}, {0x2206, 0xEEFF}, {0x2206, 0xF7FC}, {0x2206, 0x04F8},
+++	{0x2206, 0xE08B}, {0x2206, 0x8EAD}, {0x2206, 0x2023}, {0x2206, 0xF620},
+++	{0x2206, 0xE48B}, {0x2206, 0x8E02}, {0x2206, 0x2877}, {0x2206, 0x0225},
+++	{0x2206, 0xC702}, {0x2206, 0x26A1}, {0x2206, 0x0281}, {0x2206, 0xB302},
+++	{0x2206, 0x8496}, {0x2206, 0x0202}, {0x2206, 0xA102}, {0x2206, 0x27F1},
+++	{0x2206, 0x0228}, {0x2206, 0xF902}, {0x2206, 0x2AA0}, {0x2206, 0x0282},
+++	{0x2206, 0xB8E0}, {0x2206, 0x8B8E}, {0x2206, 0xAD21}, {0x2206, 0x08F6},
+++	{0x2206, 0x21E4}, {0x2206, 0x8B8E}, {0x2206, 0x0202}, {0x2206, 0x80E0},
+++	{0x2206, 0x8B8E}, {0x2206, 0xAD22}, {0x2206, 0x05F6}, {0x2206, 0x22E4},
+++	{0x2206, 0x8B8E}, {0x2206, 0xE08B}, {0x2206, 0x8EAD}, {0x2206, 0x2305},
+++	{0x2206, 0xF623}, {0x2206, 0xE48B}, {0x2206, 0x8EE0}, {0x2206, 0x8B8E},
+++	{0x2206, 0xAD24}, {0x2206, 0x08F6}, {0x2206, 0x24E4}, {0x2206, 0x8B8E},
+++	{0x2206, 0x0227}, {0x2206, 0x6AE0}, {0x2206, 0x8B8E}, {0x2206, 0xAD25},
+++	{0x2206, 0x05F6}, {0x2206, 0x25E4}, {0x2206, 0x8B8E}, {0x2206, 0xE08B},
+++	{0x2206, 0x8EAD}, {0x2206, 0x260B}, {0x2206, 0xF626}, {0x2206, 0xE48B},
+++	{0x2206, 0x8E02}, {0x2206, 0x830D}, {0x2206, 0x021D}, {0x2206, 0x6BE0},
+++	{0x2206, 0x8B8E}, {0x2206, 0xAD27}, {0x2206, 0x05F6}, {0x2206, 0x27E4},
+++	{0x2206, 0x8B8E}, {0x2206, 0x0281}, {0x2206, 0x4402}, {0x2206, 0x045C},
+++	{0x2206, 0xFC04}, {0x2206, 0xF8E0}, {0x2206, 0x8B83}, {0x2206, 0xAD23},
+++	{0x2206, 0x30E0}, {0x2206, 0xE022}, {0x2206, 0xE1E0}, {0x2206, 0x2359},
+++	{0x2206, 0x02E0}, {0x2206, 0x85EF}, {0x2206, 0xE585}, {0x2206, 0xEFAC},
+++	{0x2206, 0x2907}, {0x2206, 0x1F01}, {0x2206, 0x9E51}, {0x2206, 0xAD29},
+++	{0x2206, 0x20E0}, {0x2206, 0x8B83}, {0x2206, 0xAD21}, {0x2206, 0x06E1},
+++	{0x2206, 0x8B84}, {0x2206, 0xAD28}, {0x2206, 0x42E0}, {0x2206, 0x8B85},
+++	{0x2206, 0xAD21}, {0x2206, 0x06E1}, {0x2206, 0x8B84}, {0x2206, 0xAD29},
+++	{0x2206, 0x36BF}, {0x2206, 0x34BF}, {0x2206, 0x022C}, {0x2206, 0x31AE},
+++	{0x2206, 0x2EE0}, {0x2206, 0x8B83}, {0x2206, 0xAD21}, {0x2206, 0x10E0},
+++	{0x2206, 0x8B84}, {0x2206, 0xF620}, {0x2206, 0xE48B}, {0x2206, 0x84EE},
+++	{0x2206, 0x8ADA}, {0x2206, 0x00EE}, {0x2206, 0x8ADB}, {0x2206, 0x00E0},
+++	{0x2206, 0x8B85}, {0x2206, 0xAD21}, {0x2206, 0x0CE0}, {0x2206, 0x8B84},
+++	{0x2206, 0xF621}, {0x2206, 0xE48B}, {0x2206, 0x84EE}, {0x2206, 0x8B72},
+++	{0x2206, 0xFFBF}, {0x2206, 0x34C2}, {0x2206, 0x022C}, {0x2206, 0x31FC},
+++	{0x2206, 0x04F8}, {0x2206, 0xFAEF}, {0x2206, 0x69E0}, {0x2206, 0x8B85},
+++	{0x2206, 0xAD21}, {0x2206, 0x42E0}, {0x2206, 0xE022}, {0x2206, 0xE1E0},
+++	{0x2206, 0x2358}, {0x2206, 0xC059}, {0x2206, 0x021E}, {0x2206, 0x01E1},
+++	{0x2206, 0x8B72}, {0x2206, 0x1F10}, {0x2206, 0x9E2F}, {0x2206, 0xE48B},
+++	{0x2206, 0x72AD}, {0x2206, 0x2123}, {0x2206, 0xE18B}, {0x2206, 0x84F7},
+++	{0x2206, 0x29E5}, {0x2206, 0x8B84}, {0x2206, 0xAC27}, {0x2206, 0x10AC},
+++	{0x2206, 0x2605}, {0x2206, 0x0205}, {0x2206, 0x23AE}, {0x2206, 0x1602},
+++	{0x2206, 0x0535}, {0x2206, 0x0282}, {0x2206, 0x30AE}, {0x2206, 0x0E02},
+++	{0x2206, 0x056A}, {0x2206, 0x0282}, {0x2206, 0x75AE}, {0x2206, 0x0602},
+++	{0x2206, 0x04DC}, {0x2206, 0x0282}, {0x2206, 0x04EF}, {0x2206, 0x96FE},
+++	{0x2206, 0xFC04}, {0x2206, 0xF8F9}, {0x2206, 0xE08B}, {0x2206, 0x87AD},
+++	{0x2206, 0x2321}, {0x2206, 0xE0EA}, {0x2206, 0x14E1}, {0x2206, 0xEA15},
+++	{0x2206, 0xAD26}, {0x2206, 0x18F6}, {0x2206, 0x27E4}, {0x2206, 0xEA14},
+++	{0x2206, 0xE5EA}, {0x2206, 0x15F6}, {0x2206, 0x26E4}, {0x2206, 0xEA14},
+++	{0x2206, 0xE5EA}, {0x2206, 0x15F7}, {0x2206, 0x27E4}, {0x2206, 0xEA14},
+++	{0x2206, 0xE5EA}, {0x2206, 0x15FD}, {0x2206, 0xFC04}, {0x2206, 0xF8F9},
+++	{0x2206, 0xE08B}, {0x2206, 0x87AD}, {0x2206, 0x233A}, {0x2206, 0xAD22},
+++	{0x2206, 0x37E0}, {0x2206, 0xE020}, {0x2206, 0xE1E0}, {0x2206, 0x21AC},
+++	{0x2206, 0x212E}, {0x2206, 0xE0EA}, {0x2206, 0x14E1}, {0x2206, 0xEA15},
+++	{0x2206, 0xF627}, {0x2206, 0xE4EA}, {0x2206, 0x14E5}, {0x2206, 0xEA15},
+++	{0x2206, 0xE2EA}, {0x2206, 0x12E3}, {0x2206, 0xEA13}, {0x2206, 0x5A8F},
+++	{0x2206, 0x6A20}, {0x2206, 0xE6EA}, {0x2206, 0x12E7}, {0x2206, 0xEA13},
+++	{0x2206, 0xF726}, {0x2206, 0xE4EA}, {0x2206, 0x14E5}, {0x2206, 0xEA15},
+++	{0x2206, 0xF727}, {0x2206, 0xE4EA}, {0x2206, 0x14E5}, {0x2206, 0xEA15},
+++	{0x2206, 0xFDFC}, {0x2206, 0x04F8}, {0x2206, 0xF9E0}, {0x2206, 0x8B87},
+++	{0x2206, 0xAD23}, {0x2206, 0x38AD}, {0x2206, 0x2135}, {0x2206, 0xE0E0},
+++	{0x2206, 0x20E1}, {0x2206, 0xE021}, {0x2206, 0xAC21}, {0x2206, 0x2CE0},
+++	{0x2206, 0xEA14}, {0x2206, 0xE1EA}, {0x2206, 0x15F6}, {0x2206, 0x27E4},
+++	{0x2206, 0xEA14}, {0x2206, 0xE5EA}, {0x2206, 0x15E2}, {0x2206, 0xEA12},
+++	{0x2206, 0xE3EA}, {0x2206, 0x135A}, {0x2206, 0x8FE6}, {0x2206, 0xEA12},
+++	{0x2206, 0xE7EA}, {0x2206, 0x13F7}, {0x2206, 0x26E4}, {0x2206, 0xEA14},
+++	{0x2206, 0xE5EA}, {0x2206, 0x15F7}, {0x2206, 0x27E4}, {0x2206, 0xEA14},
+++	{0x2206, 0xE5EA}, {0x2206, 0x15FD}, {0x2206, 0xFC04}, {0x2206, 0xF8FA},
+++	{0x2206, 0xEF69}, {0x2206, 0xE08B}, {0x2206, 0x86AD}, {0x2206, 0x2146},
+++	{0x2206, 0xE0E0}, {0x2206, 0x22E1}, {0x2206, 0xE023}, {0x2206, 0x58C0},
+++	{0x2206, 0x5902}, {0x2206, 0x1E01}, {0x2206, 0xE18B}, {0x2206, 0x651F},
+++	{0x2206, 0x109E}, {0x2206, 0x33E4}, {0x2206, 0x8B65}, {0x2206, 0xAD21},
+++	{0x2206, 0x22AD}, {0x2206, 0x272A}, {0x2206, 0xD400}, {0x2206, 0x01BF},
+++	{0x2206, 0x34F2}, {0x2206, 0x022C}, {0x2206, 0xA2BF}, {0x2206, 0x34F5},
+++	{0x2206, 0x022C}, {0x2206, 0xE0E0}, {0x2206, 0x8B67}, {0x2206, 0x1B10},
+++	{0x2206, 0xAA14}, {0x2206, 0xE18B}, {0x2206, 0x660D}, {0x2206, 0x1459},
+++	{0x2206, 0x0FAE}, {0x2206, 0x05E1}, {0x2206, 0x8B66}, {0x2206, 0x590F},
+++	{0x2206, 0xBF85}, {0x2206, 0x6102}, {0x2206, 0x2CA2}, {0x2206, 0xEF96},
+++	{0x2206, 0xFEFC}, {0x2206, 0x04F8}, {0x2206, 0xF9FA}, {0x2206, 0xFBEF},
+++	{0x2206, 0x79E2}, {0x2206, 0x8AD2}, {0x2206, 0xAC19}, {0x2206, 0x2DE0},
+++	{0x2206, 0xE036}, {0x2206, 0xE1E0}, {0x2206, 0x37EF}, {0x2206, 0x311F},
+++	{0x2206, 0x325B}, {0x2206, 0x019E}, {0x2206, 0x1F7A}, {0x2206, 0x0159},
+++	{0x2206, 0x019F}, {0x2206, 0x0ABF}, {0x2206, 0x348E}, {0x2206, 0x022C},
+++	{0x2206, 0x31F6}, {0x2206, 0x06AE}, {0x2206, 0x0FF6}, {0x2206, 0x0302},
+++	{0x2206, 0x0470}, {0x2206, 0xF703}, {0x2206, 0xF706}, {0x2206, 0xBF34},
+++	{0x2206, 0x9302}, {0x2206, 0x2C31}, {0x2206, 0xAC1A}, {0x2206, 0x25E0},
+++	{0x2206, 0xE022}, {0x2206, 0xE1E0}, {0x2206, 0x23EF}, {0x2206, 0x300D},
+++	{0x2206, 0x311F}, {0x2206, 0x325B}, {0x2206, 0x029E}, {0x2206, 0x157A},
+++	{0x2206, 0x0258}, {0x2206, 0xC4A0}, {0x2206, 0x0408}, {0x2206, 0xBF34},
+++	{0x2206, 0x9E02}, {0x2206, 0x2C31}, {0x2206, 0xAE06}, {0x2206, 0xBF34},
+++	{0x2206, 0x9C02}, {0x2206, 0x2C31}, {0x2206, 0xAC1B}, {0x2206, 0x4AE0},
+++	{0x2206, 0xE012}, {0x2206, 0xE1E0}, {0x2206, 0x13EF}, {0x2206, 0x300D},
+++	{0x2206, 0x331F}, {0x2206, 0x325B}, {0x2206, 0x1C9E}, {0x2206, 0x3AEF},
+++	{0x2206, 0x325B}, {0x2206, 0x1C9F}, {0x2206, 0x09BF}, {0x2206, 0x3498},
+++	{0x2206, 0x022C}, {0x2206, 0x3102}, {0x2206, 0x83C5}, {0x2206, 0x5A03},
+++	{0x2206, 0x0D03}, {0x2206, 0x581C}, {0x2206, 0x1E20}, {0x2206, 0x0207},
+++	{0x2206, 0xA0A0}, {0x2206, 0x000E}, {0x2206, 0x0284}, {0x2206, 0x17AD},
+++	{0x2206, 0x1817}, {0x2206, 0xBF34}, {0x2206, 0x9A02}, {0x2206, 0x2C31},
+++	{0x2206, 0xAE0F}, {0x2206, 0xBF34}, {0x2206, 0xC802}, {0x2206, 0x2C31},
+++	{0x2206, 0xBF34}, {0x2206, 0xC502}, {0x2206, 0x2C31}, {0x2206, 0x0284},
+++	{0x2206, 0x52E6}, {0x2206, 0x8AD2}, {0x2206, 0xEF97}, {0x2206, 0xFFFE},
+++	{0x2206, 0xFDFC}, {0x2206, 0x04F8}, {0x2206, 0xBF34}, {0x2206, 0xDA02},
+++	{0x2206, 0x2CE0}, {0x2206, 0xE58A}, {0x2206, 0xD3BF}, {0x2206, 0x34D4},
+++	{0x2206, 0x022C}, {0x2206, 0xE00C}, {0x2206, 0x1159}, {0x2206, 0x02E0},
+++	{0x2206, 0x8AD3}, {0x2206, 0x1E01}, {0x2206, 0xE48A}, {0x2206, 0xD3D1},
+++	{0x2206, 0x00BF}, {0x2206, 0x34DA}, {0x2206, 0x022C}, {0x2206, 0xA2D1},
+++	{0x2206, 0x01BF}, {0x2206, 0x34D4}, {0x2206, 0x022C}, {0x2206, 0xA2BF},
+++	{0x2206, 0x34CB}, {0x2206, 0x022C}, {0x2206, 0xE0E5}, {0x2206, 0x8ACE},
+++	{0x2206, 0xBF85}, {0x2206, 0x6702}, {0x2206, 0x2CE0}, {0x2206, 0xE58A},
+++	{0x2206, 0xCFBF}, {0x2206, 0x8564}, {0x2206, 0x022C}, {0x2206, 0xE0E5},
+++	{0x2206, 0x8AD0}, {0x2206, 0xBF85}, {0x2206, 0x6A02}, {0x2206, 0x2CE0},
+++	{0x2206, 0xE58A}, {0x2206, 0xD1FC}, {0x2206, 0x04F8}, {0x2206, 0xE18A},
+++	{0x2206, 0xD1BF}, {0x2206, 0x856A}, {0x2206, 0x022C}, {0x2206, 0xA2E1},
+++	{0x2206, 0x8AD0}, {0x2206, 0xBF85}, {0x2206, 0x6402}, {0x2206, 0x2CA2},
+++	{0x2206, 0xE18A}, {0x2206, 0xCFBF}, {0x2206, 0x8567}, {0x2206, 0x022C},
+++	{0x2206, 0xA2E1}, {0x2206, 0x8ACE}, {0x2206, 0xBF34}, {0x2206, 0xCB02},
+++	{0x2206, 0x2CA2}, {0x2206, 0xE18A}, {0x2206, 0xD3BF}, {0x2206, 0x34DA},
+++	{0x2206, 0x022C}, {0x2206, 0xA2E1}, {0x2206, 0x8AD3}, {0x2206, 0x0D11},
+++	{0x2206, 0xBF34}, {0x2206, 0xD402}, {0x2206, 0x2CA2}, {0x2206, 0xFC04},
+++	{0x2206, 0xF9A0}, {0x2206, 0x0405}, {0x2206, 0xE38A}, {0x2206, 0xD4AE},
+++	{0x2206, 0x13A0}, {0x2206, 0x0805}, {0x2206, 0xE38A}, {0x2206, 0xD5AE},
+++	{0x2206, 0x0BA0}, {0x2206, 0x0C05}, {0x2206, 0xE38A}, {0x2206, 0xD6AE},
+++	{0x2206, 0x03E3}, {0x2206, 0x8AD7}, {0x2206, 0xEF13}, {0x2206, 0xBF34},
+++	{0x2206, 0xCB02}, {0x2206, 0x2CA2}, {0x2206, 0xEF13}, {0x2206, 0x0D11},
+++	{0x2206, 0xBF85}, {0x2206, 0x6702}, {0x2206, 0x2CA2}, {0x2206, 0xEF13},
+++	{0x2206, 0x0D14}, {0x2206, 0xBF85}, {0x2206, 0x6402}, {0x2206, 0x2CA2},
+++	{0x2206, 0xEF13}, {0x2206, 0x0D17}, {0x2206, 0xBF85}, {0x2206, 0x6A02},
+++	{0x2206, 0x2CA2}, {0x2206, 0xFD04}, {0x2206, 0xF8E0}, {0x2206, 0x8B85},
+++	{0x2206, 0xAD27}, {0x2206, 0x2DE0}, {0x2206, 0xE036}, {0x2206, 0xE1E0},
+++	{0x2206, 0x37E1}, {0x2206, 0x8B73}, {0x2206, 0x1F10}, {0x2206, 0x9E20},
+++	{0x2206, 0xE48B}, {0x2206, 0x73AC}, {0x2206, 0x200B}, {0x2206, 0xAC21},
+++	{0x2206, 0x0DAC}, {0x2206, 0x250F}, {0x2206, 0xAC27}, {0x2206, 0x0EAE},
+++	{0x2206, 0x0F02}, {0x2206, 0x84CC}, {0x2206, 0xAE0A}, {0x2206, 0x0284},
+++	{0x2206, 0xD1AE}, {0x2206, 0x05AE}, {0x2206, 0x0302}, {0x2206, 0x84D8},
+++	{0x2206, 0xFC04}, {0x2206, 0xEE8B}, {0x2206, 0x6800}, {0x2206, 0x0402},
+++	{0x2206, 0x84E5}, {0x2206, 0x0285}, {0x2206, 0x2804}, {0x2206, 0x0285},
+++	{0x2206, 0x4904}, {0x2206, 0xEE8B}, {0x2206, 0x6800}, {0x2206, 0xEE8B},
+++	{0x2206, 0x6902}, {0x2206, 0x04F8}, {0x2206, 0xF9E0}, {0x2206, 0x8B85},
+++	{0x2206, 0xAD26}, {0x2206, 0x38D0}, {0x2206, 0x0B02}, {0x2206, 0x2B4D},
+++	{0x2206, 0x5882}, {0x2206, 0x7882}, {0x2206, 0x9F2D}, {0x2206, 0xE08B},
+++	{0x2206, 0x68E1}, {0x2206, 0x8B69}, {0x2206, 0x1F10}, {0x2206, 0x9EC8},
+++	{0x2206, 0x10E4}, {0x2206, 0x8B68}, {0x2206, 0xE0E0}, {0x2206, 0x00E1},
+++	{0x2206, 0xE001}, {0x2206, 0xF727}, {0x2206, 0xE4E0}, {0x2206, 0x00E5},
+++	{0x2206, 0xE001}, {0x2206, 0xE2E0}, {0x2206, 0x20E3}, {0x2206, 0xE021},
+++	{0x2206, 0xAD30}, {0x2206, 0xF7F6}, {0x2206, 0x27E4}, {0x2206, 0xE000},
+++	{0x2206, 0xE5E0}, {0x2206, 0x01FD}, {0x2206, 0xFC04}, {0x2206, 0xF8FA},
+++	{0x2206, 0xEF69}, {0x2206, 0xE08B}, {0x2206, 0x86AD}, {0x2206, 0x2212},
+++	{0x2206, 0xE0E0}, {0x2206, 0x14E1}, {0x2206, 0xE015}, {0x2206, 0xAD26},
+++	{0x2206, 0x9CE1}, {0x2206, 0x85E0}, {0x2206, 0xBF85}, {0x2206, 0x6D02},
+++	{0x2206, 0x2CA2}, {0x2206, 0xEF96}, {0x2206, 0xFEFC}, {0x2206, 0x04F8},
+++	{0x2206, 0xFAEF}, {0x2206, 0x69E0}, {0x2206, 0x8B86}, {0x2206, 0xAD22},
+++	{0x2206, 0x09E1}, {0x2206, 0x85E1}, {0x2206, 0xBF85}, {0x2206, 0x6D02},
+++	{0x2206, 0x2CA2}, {0x2206, 0xEF96}, {0x2206, 0xFEFC}, {0x2206, 0x0464},
+++	{0x2206, 0xE48C}, {0x2206, 0xFDE4}, {0x2206, 0x80CA}, {0x2206, 0xE480},
+++	{0x2206, 0x66E0}, {0x2206, 0x8E70}, {0x2206, 0xE076}, {0x2205, 0xE142},
+++	{0x2206, 0x0701}, {0x2205, 0xE140}, {0x2206, 0x0405}, {0x220F, 0x0000},
+++	{0x221F, 0x0000}, {0x2200, 0x1340}, {0x133E, 0x000E}, {0x133F, 0x0010},
+++	{0x13EB, 0x11BB}, {0x13E0, 0x0010},
+++};
+++
+++
++ static const struct rtl8365mb_jam_tbl_entry rtl8365mb_init_jam_common[] = {
++ 	{ 0x1200, 0x7FCB }, { 0x0884, 0x0003 }, { 0x06EB, 0x0001 },
++ 	{ 0x03Fa, 0x0007 }, { 0x08C8, 0x00C0 }, { 0x0A30, 0x020E },
++@@ -764,6 +978,21 @@ static const struct rtl8365mb_chip_info
++ 		.jam_table = rtl8365mb_init_jam_8365mb_vc,
++ 		.jam_size = ARRAY_SIZE(rtl8365mb_init_jam_8365mb_vc),
++ 	},
+++	{
+++		.name = "RTL8367RB",
+++		.chip_id = 0x6000,
+++		.chip_ver = 0x1000,
+++		.extints = {
+++			{ 5, 0, PHY_INTF(MII) | PHY_INTF(TMII) |
+++				PHY_INTF(RMII) | PHY_INTF(RGMII) },
+++			{ 6, 1, PHY_INTF(MII) | PHY_INTF(TMII) |
+++				PHY_INTF(RMII) | PHY_INTF(RGMII) },
+++			{ 7, 2, PHY_INTF(MII) | PHY_INTF(TMII) |
+++				PHY_INTF(RMII) | PHY_INTF(RGMII) },
+++		},
+++		.jam_table = rtl8365mb_init_jam_8367rb,
+++		.jam_size = ARRAY_SIZE(rtl8365mb_init_jam_8367rb),
+++	},
++ };
++ 
++ enum rtl8365mb_stp_state {
++@@ -863,8 +1092,14 @@ struct rtl8365mb {
++ 
++ static int rtl8365mb_phy_poll_busy(struct realtek_priv *priv)
++ {
+++	struct rtl8365mb *mb = priv->chip_data;
++ 	u32 val;
++ 
+++	if (mb->chip_info->chip_id == 0x6000)
+++		return regmap_read_poll_timeout(priv->map_nolock,
+++						RTL8365MB_INDIRECT_ACCESS_STATUS_REG,
+++						val, !(val & BIT(2)), 10, 1000);
+++
++ 	return regmap_read_poll_timeout(priv->map_nolock,
++ 					RTL8365MB_INDIRECT_ACCESS_STATUS_REG,
++ 					val, !val, 10, 100);
++@@ -875,6 +1110,13 @@ static int rtl8365mb_phy_ocp_prepare(str
++ {
++ 	u32 val;
++ 	int ret;
+++	struct rtl8365mb *mb = priv->chip_data;
+++	
+++	if (mb->chip_info->chip_id == 0x6000) {
+++		val = RTL8365MB_PHY_BASE | (phy << 5) | (ocp_addr & 0x1F);
+++		return regmap_write(priv->map_nolock,
+++				    RTL8365MB_INDIRECT_ACCESS_ADDRESS_REG, val);
+++	}
++ 
++ 	/* Set OCP prefix */
++ 	val = FIELD_GET(RTL8365MB_PHY_OCP_ADDR_PREFIX_MASK, ocp_addr);
++@@ -947,6 +1189,7 @@ out:
++ static int rtl8365mb_phy_ocp_write(struct realtek_priv *priv, int phy,
++ 				   u32 ocp_addr, u16 data)
++ {
+++	struct rtl8365mb *mb = priv->chip_data;
++ 	u32 val;
++ 	int ret;
++ 
++@@ -956,16 +1199,22 @@ static int rtl8365mb_phy_ocp_write(struc
++ 	if (ret)
++ 		goto out;
++ 
++-	ret = rtl8365mb_phy_ocp_prepare(priv, phy, ocp_addr);
++-	if (ret)
++-		goto out;
++-
++ 	/* Set PHY register data */
++ 	ret = regmap_write(priv->map_nolock,
++ 			   RTL8365MB_INDIRECT_ACCESS_WRITE_DATA_REG, data);
++ 	if (ret)
++ 		goto out;
++ 
+++	if (mb->chip_info->chip_id == 0x6000) {
+++		val = RTL8365MB_PHY_BASE | (phy << 5) | (ocp_addr & 0x1F);
+++		ret = regmap_write(priv->map_nolock,
+++				   RTL8365MB_INDIRECT_ACCESS_ADDRESS_REG, val);
+++	} else {
+++		ret = rtl8365mb_phy_ocp_prepare(priv, phy, ocp_addr);
+++	}
+++	if (ret)
+++		goto out;
+++
++ 	/* Execute write operation */
++ 	val = FIELD_PREP(RTL8365MB_INDIRECT_ACCESS_CTRL_CMD_MASK,
++ 			 RTL8365MB_INDIRECT_ACCESS_CTRL_CMD_VALUE) |
++@@ -988,6 +1237,7 @@ out:
++ 
++ static int rtl8365mb_phy_read(struct realtek_priv *priv, int phy, int regnum)
++ {
+++	struct rtl8365mb *mb = priv->chip_data;
++ 	u32 ocp_addr;
++ 	u16 val;
++ 	int ret;
++@@ -998,6 +1248,25 @@ static int rtl8365mb_phy_read(struct rea
++ 	if (regnum > RTL8365MB_PHYREGMAX)
++ 		return -EINVAL;
++ 
+++	if (mb->chip_info->chip_id == 0x6000) {
+++		u32 reg = RTL8365MB_PHY_BASE | (phy << 5) | (regnum & 0x1F);
+++		u32 rval;
+++
+++		ret = regmap_read(priv->map, reg, &rval);
+++		if (ret) {
+++			dev_err(priv->dev,
+++				"failed to read PHY%d reg %02x @ %04x, ret %pe\n",
+++				phy, regnum, reg, ERR_PTR(ret));
+++			return ret;
+++		}
+++
+++		dev_dbg(priv->dev,
+++			"read PHY%d register 0x%02x @ %04x, val <- %04x\n",
+++			phy, regnum, reg, rval & 0xFFFF);
+++
+++		return rval & 0xFFFF;
+++	}
+++
++ 	ocp_addr = RTL8365MB_PHY_OCP_ADDR_PHYREG_BASE + regnum * 2;
++ 
++ 	ret = rtl8365mb_phy_ocp_read(priv, phy, ocp_addr, &val);
++@@ -1014,9 +1283,12 @@ static int rtl8365mb_phy_read(struct rea
++ 	return val;
++ }
++ 
+++
+++
++ static int rtl8365mb_phy_write(struct realtek_priv *priv, int phy, int regnum,
++ 			       u16 val)
++ {
+++	struct rtl8365mb *mb = priv->chip_data;
++ 	u32 ocp_addr;
++ 	int ret;
++ 
++@@ -1026,6 +1298,24 @@ static int rtl8365mb_phy_write(struct re
++ 	if (regnum > RTL8365MB_PHYREGMAX)
++ 		return -EINVAL;
++ 
+++	if (mb->chip_info->chip_id == 0x6000) {
+++		u32 reg = RTL8365MB_PHY_BASE | (phy << 5) | (regnum & 0x1F);
+++
+++		ret = regmap_write(priv->map, reg, val);
+++		if (ret) {
+++			dev_err(priv->dev,
+++				"failed to write PHY%d reg %02x @ %04x, ret %pe\n",
+++				phy, regnum, reg, ERR_PTR(ret));
+++			return ret;
+++		}
+++
+++		dev_dbg(priv->dev,
+++			"write PHY%d register 0x%02x @ %04x, val -> %04x\n",
+++			phy, regnum, reg, val);
+++
+++		return 0;
+++	}
+++
++ 	ocp_addr = RTL8365MB_PHY_OCP_ADDR_PHYREG_BASE + regnum * 2;
++ 
++ 	ret = rtl8365mb_phy_ocp_write(priv, phy, ocp_addr, val);
++@@ -1042,6 +1332,8 @@ static int rtl8365mb_phy_write(struct re
++ 	return 0;
++ }
++ 
+++
+++
++ static const struct rtl8365mb_extint *
++ rtl8365mb_get_port_extint(struct realtek_priv *priv, int port)
++ {
++@@ -1140,6 +1432,23 @@ static int rtl8365mb_ext_config_rgmii(st
++ 				 "RGMII RX delay must be 0 to 2.1 ns\n");
++ 	}
++ 
+++	if (((struct rtl8365mb *)priv->chip_data)->chip_info->chip_id == 0x6000 &&
+++		extint->id <= 1) {
+++		ret = regmap_update_bits(priv->map, 0x1303,
+++					BIT(8 + extint->id) | BIT(5 + extint->id) |
+++					BIT(3 + extint->id) | BIT(extint->id),
+++					BIT(8 + extint->id) | BIT(5 + extint->id) |
+++					BIT(extint->id));
+++		if (ret)
+++			return ret;
+++
+++		ret = regmap_update_bits(priv->map, 0x1304,
+++					 0x77 << (extint->id * 8),
+++					 0x77 << (extint->id * 8));
+++		if (ret)
+++			return ret;
+++	}
+++
++ 	ret = regmap_update_bits(
++ 		priv->map, RTL8365MB_EXT_RGMXF_REG(extint->id),
++ 		RTL8365MB_EXT_RGMXF_TXDELAY_MASK |
++@@ -2958,6 +3267,12 @@ static int rtl8365mb_switch_init(struct
++ 	int i;
++ 
++ 	ci = mb->chip_info;
+++	
+++	if (ci->chip_id == 0x6000) {
+++		ret = regmap_write(priv->map, 0x13C2, 0x0249);
+++		if (ret)
+++			return ret;
+++	}
++ 
++ 	/* Do any chip-specific init jam before getting to the common stuff */
++ 	if (ci->jam_table) {
++@@ -2968,6 +3283,9 @@ static int rtl8365mb_switch_init(struct
++ 				return ret;
++ 		}
++ 	}
+++	
+++	if (ci->chip_id == 0x6000)
+++		return 0;
++ 
++ 	/* Common init jam */
++ 	for (i = 0; i < ARRAY_SIZE(rtl8365mb_init_jam_common); i++) {
+diff --git a/target/linux/lantiq/patches-6.12/407-dsa-gswip-mtu-cascading.patch b/target/linux/lantiq/patches-6.12/407-dsa-gswip-mtu-cascading.patch
+new file mode 100644
+index 0000000..137cd0d
+--- /dev/null
++++ b/target/linux/lantiq/patches-6.12/407-dsa-gswip-mtu-cascading.patch
+@@ -0,0 +1,34 @@
++From: Jonas Albrecht <plonkbong100@protonmail.com>
++Subject: [PATCH] net: dsa: lantiq_gswip: account for cascaded DSA tag overhead in MTU
++
++When a downstream DSA switch is cascaded behind the Lantiq GSWIP (such
++as on boards pairing VRX200 with an external Realtek switch), frames
++passing through the GSWIP CPU port carry both the 8-byte GSWIP special
++tag and the downstream switch's tag header.
++
++Without accounting for this extra tag overhead in GSWIP_MAC_FLEN, full
++1500-byte MTU frames from the cascaded switch exceed the maximum frame
++length and are dropped.
++
++Check whether multiple switches are present in the DSA switch tree and
++reserve an additional 8 bytes on the CPU port when cascading is active.
++
++Signed-off-by: Jonas Albrecht <plonkbong100@protonmail.com>
++---
++--- a/drivers/net/dsa/lantiq_gswip.c
+++++ b/drivers/net/dsa/lantiq_gswip.c
++@@ -1270,10 +1270,13 @@ static int gswip_port_change_mtu(struct
++ 	struct gswip_priv *priv = ds->priv;
++ 
++ 	/* CPU port always has maximum mtu of user ports, so use it to set
++-	 * switch frame size, including 8 byte special header.
+++	 * switch frame size, including 8 byte special header (and another
+++	 * 8 byte tag when cascading a downstream DSA switch).
++ 	 */
++ 	if (dsa_is_cpu_port(ds, port)) {
++ 		new_mtu += 8;
+++		if (ds->dst->last_switch > 0)
+++			new_mtu += 8;
++ 		gswip_switch_w(priv, VLAN_ETH_HLEN + new_mtu + ETH_FCS_LEN,
++ 			       GSWIP_MAC_FLEN);
++ 	}
+diff --git a/target/linux/lantiq/patches-6.12/408-dsa-realtek-rtl8365mb-mtu-rtl8367rb.patch b/target/linux/lantiq/patches-6.12/408-dsa-realtek-rtl8365mb-mtu-rtl8367rb.patch
+new file mode 100644
+index 0000000..b184dd8
+--- /dev/null
++++ b/target/linux/lantiq/patches-6.12/408-dsa-realtek-rtl8365mb-mtu-rtl8367rb.patch
+@@ -0,0 +1,36 @@
++From: Jonas Albrecht <plonkbong100@protonmail.com>
++Subject: [PATCH] net: dsa: realtek: rtl8365mb: configure max frame length for RTL8367RB
++
++Unlike newer RTL8365MB variants that use per-port MAX_LEN registers,
++the RTL8367RB (chip ID 0x6000) selects the global maximum packet length
++tier via bits [14:13] of register 0x1200.
++
++Select the 1552/1600-byte frame length tier (0x4000) on the CPU port so
++full 1500-byte MTU frames including the 8-byte Realtek DSA tag are not
++dropped by the switch.
++
++Signed-off-by: Jonas Albrecht <plonkbong100@protonmail.com>
++---
++--- a/drivers/net/dsa/realtek/rtl8365mb.c
+++++ b/drivers/net/dsa/realtek/rtl8365mb.c
++@@ -2129,6 +2129,7 @@ static int rtl8365mb_port_change_mtu(str
++ 				     int new_mtu)
++ {
++ 	struct realtek_priv *priv = ds->priv;
+++	struct rtl8365mb *mb = priv->chip_data;
++ 	int frame_size;
++ 
++ 	/* When a new MTU is set, DSA always sets the CPU port's MTU to the
++@@ -2137,6 +2138,12 @@ static int rtl8365mb_port_change_mtu(str
++ 	 */
++ 	if (!dsa_is_cpu_port(ds, port))
++ 		return 0;
+++		
+++	/* RTL8367RB uses bits [14:13] of register 0x1200 to select the max
+++	 * frame length tier instead of the per-port MAX_LEN register.
+++	 */
+++	if (mb->chip_info->chip_id == 0x6000)
+++		return regmap_update_bits(priv->map, 0x1200, 0x6000, 0x4000);
++ 
++ 	frame_size = new_mtu + VLAN_ETH_HLEN + ETH_FCS_LEN;
++ 
+diff --git a/target/linux/lantiq/xrx200/base-files/etc/board.d/02_network b/target/linux/lantiq/xrx200/base-files/etc/board.d/02_network
+index d637714..afa22e3 100644
+--- a/target/linux/lantiq/xrx200/base-files/etc/board.d/02_network
++++ b/target/linux/lantiq/xrx200/base-files/etc/board.d/02_network
+@@ -14,6 +14,9 @@ lantiq_setup_interfaces()
+ 	arcadyan,arv7519rw22)
+ 		ucidef_set_interface_lan "lan1 lan2 lan3 lan4 lan5"
+ 		;;
++	arcadyan,vgv952cjw33-e-ir)
++		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
++		;;
+ 	arcadyan,vgv7510kw22-brn|\
+ 	arcadyan,vgv7510kw22-nor|\
+ 	arcadyan,vgv7519-brn|\
+@@ -100,6 +103,10 @@ lantiq_setup_macs()
+ 	arcadyan,vrv9510kwac23)
+ 		wan_mac=$(mtd_get_mac_binary board_config 0x16)
+ 		;;
++	arcadyan,vgv952cjw33-e-ir)
++		lan_mac=$(mtd_get_mac_ascii ubootconfig ethaddr)
++		wan_mac=$(macaddr_add "$lan_mac" 1)
++		;;
+ 	avm,fritz3370-rev2-hynix|\
+ 	avm,fritz3370-rev2-micron)
+ 		lan_mac=$(fritz_tffs -n maca -i $(find_mtd_part "tffs (1)"))
+diff --git a/target/linux/lantiq/xrx200/base-files/lib/upgrade/platform.sh b/target/linux/lantiq/xrx200/base-files/lib/upgrade/platform.sh
+index f100309..c2c532b 100755
+--- a/target/linux/lantiq/xrx200/base-files/lib/upgrade/platform.sh
++++ b/target/linux/lantiq/xrx200/base-files/lib/upgrade/platform.sh
+@@ -9,6 +9,7 @@ platform_do_upgrade() {
+ 	local board=$(board_name)
+ 
+ 	case "$board" in
++	arcadyan,vgv952cjw33-e-ir|\
+ 	arcadyan,vrv9510kwac23|\
+ 	avm,fritz3370-rev2-hynix|\
+ 	avm,fritz3370-rev2-micron|\
+diff --git a/target/linux/lantiq/xrx200/config-6.12 b/target/linux/lantiq/xrx200/config-6.12
+index ad8a454..1f41356 100644
+--- a/target/linux/lantiq/xrx200/config-6.12
++++ b/target/linux/lantiq/xrx200/config-6.12
+@@ -91,3 +91,8 @@ CONFIG_ZLIB_INFLATE=y
+ CONFIG_ZSTD_COMMON=y
+ CONFIG_ZSTD_COMPRESS=y
+ CONFIG_ZSTD_DECOMPRESS=y
++CONFIG_NET_DSA_REALTEK=y
++CONFIG_NET_DSA_REALTEK_MDIO=y
++CONFIG_NET_DSA_REALTEK_RTL8365MB=y
++CONFIG_NET_DSA_TAG_RTL8_4=y
++# CONFIG_REALTEK_PHY_HWMON is not set

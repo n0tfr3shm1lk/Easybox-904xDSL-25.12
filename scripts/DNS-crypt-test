@@ -1,0 +1,34 @@
+#!/bin/sh
+# Check a DNS-over-TLS setup (knot-resolver/dnsmasq) on OpenWrt 25.12.
+# Needs: apk add knot-resolver dig (or bind-dig) openssl
+
+for tool in kdig dig openssl; do
+	command -v "$tool" >/dev/null 2>&1 || echo "warning: $tool not installed"
+done
+
+echo "-------------------------------------------"
+echo "DNS over TLS to 1.1.1.1"
+echo "-------------------------------------------"
+kdig -d @1.1.1.1 +tls-ca +tls-host=getdnsapi.net one.one.one.one
+
+echo "-------------------------------------------"
+echo "nslookup through the local resolver"
+echo "-------------------------------------------"
+nslookup openwrt.org localhost
+
+echo "-------------------------------------------"
+echo "should return an A record (DNSSEC ok)"
+echo "-------------------------------------------"
+dig sigok.verteiltesysteme.net @127.0.0.1
+
+echo "-------------------------------------------"
+echo "should return SERVFAIL (DNSSEC broken)"
+echo "-------------------------------------------"
+dig sigfail.verteiltesysteme.net @127.0.0.1
+
+echo "-------------------------------------------"
+echo "TLS handshake on port 853"
+echo "-------------------------------------------"
+echo | timeout 10 openssl s_client -connect 1.1.1.1:853 2>/dev/null | head -n 5
+
+exit 0

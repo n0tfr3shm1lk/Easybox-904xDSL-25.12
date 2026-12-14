@@ -1,0 +1,17 @@
+#!/bin/sh
+# Switch the LCD backlight on.
+# The old script used a hardcoded sysfs path that changes with the kernel and
+# with the device tree. The path is now looked up.
+
+BACKLIGHT="$(find /sys/class/backlight -name bl_power 2>/dev/null | head -n 1)"
+
+[ -x /etc/init.d/lcd4linux ] && /etc/init.d/lcd4linux restart
+
+if [ -z "$BACKLIGHT" ]; then
+	echo "lcd-on: no backlight device found (is the LCD driver loaded?)"
+	exit 1
+fi
+
+echo 1 > "$BACKLIGHT" || exit 1
+echo "lcd-on: backlight on ($BACKLIGHT)"
+exit 0

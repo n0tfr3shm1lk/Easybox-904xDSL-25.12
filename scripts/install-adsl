@@ -1,0 +1,38 @@
+#!/bin/sh
+# Install the VDSL/ADSL support for the VGV952CJW33-E-IR on OpenWrt 25.12.
+# opkg was replaced by apk in 25.12 and several package names changed.
+
+PKGS="
+dsl-vrx200-firmware-xdsl-a
+dsl-vrx200-firmware-xdsl-a-patch
+dsl-vrx200-firmware-xdsl-b
+dsl-vrx200-firmware-xdsl-b-patch
+kmod-ltq-vdsl-vr9
+kmod-ltq-vdsl-vr9-mei
+ltq-vdsl-vr9-vectoring-fw-installer
+ltq-vdsl-vr9-app
+kmod-ltq-atm-vr9
+kmod-ltq-ptm-vr9
+kmod-ltq-deu-vr9
+kmod-atm
+linux-atm
+br2684ctl
+ppp-mod-pppoa
+"
+
+apk update || { echo "install-adsl: apk update failed"; exit 1; }
+# shellcheck disable=SC2086
+apk add $PKGS || { echo "install-adsl: install failed"; exit 1; }
+
+if [ -x /etc/lcd-adsl ]; then
+	/etc/lcd-adsl
+fi
+if [ -f /etc/config/network.adsl ]; then
+	cp /etc/config/network /etc/config/network.bak
+	cp /etc/config/network.adsl /etc/config/network
+fi
+
+echo "........................................................................."
+echo "Done! All ADSL/VDSL modules are installed. Restart the router!"
+echo "........................................................................."
+exit 0

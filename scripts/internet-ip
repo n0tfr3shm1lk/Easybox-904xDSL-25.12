@@ -1,0 +1,10 @@
+#!/bin/sh
+# Print the public IP address.
+# The old script wrote the result into "myip.txt" in the current directory.
+
+if ! command -v curl >/dev/null 2>&1; then
+	echo "internet-ip: curl not installed (apk add curl)" >&2
+	exit 1
+fi
+
+exec curl -fsS --max-time 10 https://ifconfig.me/ip

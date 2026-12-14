@@ -1,0 +1,14 @@
+#!/bin/sh
+# Switch the LCD backlight off.
+# The sysfs path is looked up instead of hardcoded.
+
+BACKLIGHT="$(find /sys/class/backlight -name bl_power 2>/dev/null | head -n 1)"
+
+if [ -z "$BACKLIGHT" ]; then
+	echo "lcd-off: no backlight device found (is the LCD driver loaded?)"
+	exit 1
+fi
+
+echo 0 > "$BACKLIGHT" || exit 1
+echo "lcd-off: backlight off ($BACKLIGHT)"
+exit 0
