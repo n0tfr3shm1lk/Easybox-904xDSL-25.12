@@ -11510,16 +11510,20 @@ index 0000000..ff0601c
 +esac
 diff --git a/package/kernel/ralink_inic/files/etc/init.d/rt3883.init b/package/kernel/ralink_inic/files/etc/init.d/rt3883.init
 new file mode 100755
-index 0000000..bb0df40
+index 0000000..e34faa8
 --- /dev/null
 +++ b/package/kernel/ralink_inic/files/etc/init.d/rt3883.init
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,140 @@
 +#!/bin/sh /etc/rc.common
 +# Start the Ralink RT3883 iNIC (Wi-Fi of the Easybox 904 xDSL).
 +# The iNIC is an own SoC on gswip port 5 (RGMII), so it needs no PCIe and
 +# no mac80211: this driver talks to it over Ethernet frames.
 +
 +START=60
++
++kmsg() {
++    echo "iNIC: $*" > /dev/kmsg
++}
 +
 +ralink_get_addr() {
 +    local phy="$1"
@@ -11553,10 +11557,10 @@ index 0000000..bb0df40
 +        $(( (0x$6 + $id) % 0x100 ))
 +}
 +
-+# The iNIC reset line is pin 21 of the VR9 GPIO controller (shown as
-+# "GPIO 21 --> + 462 = 483" in the old 21.02 init script, where the chip base
-+# was 462). The kernel sets the gpiochip base at boot: in 25.12 the controller
-+# is called "gpio-xway" and its base is 512, so the number is base + 21.
++# The iNIC reset line is pin 21 of the VR9 GPIO controller. The driver takes
++# the global gpiolib number, so it depends on the chip base: 462 + 21 = 483
++# in the old 21.02 build, 512 + 21 = 533 in 25.12 (the chip is "gpio-xway",
++# CONFIG_GPIOLIB_FASTPATH_LIMIT=512).
 +gpio_reset_num() {
 +    for c in /sys/class/gpio/gpiochip*; do
 +        case "$(cat "$c/label" 2>/dev/null)" in
@@ -11566,15 +11570,32 @@ index 0000000..bb0df40
 +                ;;
 +        esac
 +    done
-+    echo "iNIC: no gpio-xway chip, will use 533" >&2
++    echo "no gpio-xway chip, will use 533" >&2
 +    echo 533
++}
++
++# The iNIC answers in-band control frames only when the master device has a
++# valid unicast MAC. The DSA port gets a random MAC with the multicast bit
++# set (0a:...), so copy the MAC of br-lan to it.
++master_mac_setup() {
++    local master="$1"
++    local lan_mac="$(cat /sys/class/net/br-lan/address 2>/dev/null)"
++
++    echo "$lan_mac" | grep -Eq '^([0-9a-fA-F][0-9a-fA-F]:){5}[0-9a-fA-F][0-9a-fA-F]$' || return 0
++
++    # Always bounce the master: the driver needs the NETDEV_UP event to
++    # register its in-band packet hook before the module is loaded.
++    ip link set dev "$master" down
++    ip link set dev "$master" address "$lan_mac"
++    ip link set dev "$master" up
++    kmsg "master $master MAC set to $lan_mac"
 +}
 +
 +load_module() {
 +    local master=wlan
 +
 +    [ -d "/sys/class/net/$master" ] || {
-+        echo "iNIC: master device '$master' not found, Wi-Fi not started"
++        kmsg "master device '$master' not found, Wi-Fi not started"
 +        return 1
 +    }
 +
@@ -11585,27 +11606,33 @@ index 0000000..bb0df40
 +    MAC1="$(ralink_get_addr br-lan 6)"
 +    MAC2="$(ralink_get_addr br-lan 8)"
 +
-+    echo "iNIC: MAC1=$MAC1 MAC2=$MAC2 reset_gpio=$reset_gpio master=$master"
++    kmsg "MAC1=$MAC1 MAC2=$MAC2 reset_gpio=$reset_gpio master=$master"
 +
++    master_mac_setup "$master"
 +    ip link set dev "$master" up
-+    # Send the module messages and errors to the kernel log (dmesg).
++    sleep 1
++
 +    insmod "/lib/modules/$(uname -r)/rt3883_iNIC.ko" \
 +        mode=ap miimaster="$master" mac="$MAC1" mac2="$MAC2" \
 +        reset_gpio="$reset_gpio" 2>&1 | while read -r line; do
-+            echo "iNIC insmod: $line" > /dev/kmsg
++            kmsg "insmod: $line"
 +        done
++
 +    [ -d /sys/class/net/wl000 ] || {
-+        echo "iNIC: wl000 did not appear, Wi-Fi not started" > /dev/kmsg
++        kmsg "wl000 did not appear, Wi-Fi not started"
 +        return 1
 +    }
 +
 +    # Upload profile and firmware, then bring the interfaces up.
 +    ip link set dev wl000 up
++    sleep 1
 +    ip link set dev wl010 up
++    sleep 2
 +
-+    # Internal VLAN of the iNIC data path.
-+    iwpriv wl000 set VLANID=66
-+    iwpriv wl010 set VLANID=66
++    # The profile file iNIC_ap.dat already sets WDS_VLAN_ID=66 and the default
++    # SSIDs and channels. Do not send iwpriv commands here: on the hardware a
++    # set command this early makes the iNIC stop answering in-band frames.
++    # The wifi-* scripts can change the settings later.
 +
 +    # Bridge the radios into the LAN.
 +    for dev in wl000 wl010; do
@@ -11614,12 +11641,14 @@ index 0000000..bb0df40
 +            ip link set dev "$dev" master br-lan 2>/dev/null
 +        fi
 +    done
++
++    kmsg "started, wl000 and wl010 are up"
 +}
 +
 +boot() { load_module; }
 +start() { load_module; }
 +stop() {
-+    for dev in wl010 wl000; do
++    for dev in wl011 wl010 wl001 wl000; do
 +        [ -d "/sys/class/net/$dev" ] && ip link set dev "$dev" down
 +    done
 +    rmmod rt3883_iNIC 2>/dev/null
@@ -11933,10 +11962,10 @@ index 0000000..dfd30b2
 +}
 diff --git a/package/kernel/ralink_inic/patches/001-kernel-6.12-port.patch b/package/kernel/ralink_inic/patches/001-kernel-6.12-port.patch
 new file mode 100644
-index 0000000..75b8eb2
+index 0000000..057064d
 --- /dev/null
 +++ b/package/kernel/ralink_inic/patches/001-kernel-6.12-port.patch
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,262 @@
 +diff -ruN inic-pristine/comm/crc32.c inic-work/comm/crc32.c
 +--- a/comm/crc32.c	2020-07-26 16:22:08.000000000 +0200
 ++++ b/comm/crc32.c	2026-12-14 20:16:23.887049539 +0100
@@ -11989,10 +12018,49 @@ index 0000000..75b8eb2
 + 	revert_creds(old_cred);
 + 	put_cred(override_cred);
 + 	DBGPRINT("<=== %s (ret=%d)\n", __FUNCTION__, ret);
++diff -ruN inic-pristine/comm/iwhandler.h inic-work/comm/iwhandler.h
++--- a/comm/iwhandler.h	2020-07-26 16:22:08.000000000 +0200
+++++ b/comm/iwhandler.h	2026-12-14 22:03:51.214492781 +0100
++@@ -593,5 +593,27 @@
++ #endif /* WIRELESS_EXT > 15 */
++ };
++ 
+++/*
+++ * AP mode needs its own table: the STA table has no command names, so
+++ * "iwpriv wl000 set ..." fails. The AP commands (set = +0x02, show = +0x11)
+++ * map onto the same handler array.
+++ */
+++const struct iw_handler_def rlk_inic_iw_handler_def_ap =
+++{
+++#define	N(a)	(sizeof (a) / sizeof (a[0]))
+++	.standard	= (iw_handler *) rt_handler,
+++	.num_standard	= sizeof(rt_handler) / sizeof(iw_handler),
+++	.private	= (iw_handler *) rt_priv_handlers,
+++	.num_private		= N(rt_priv_handlers),
+++	.private_args	= (struct iw_priv_args *) ap_privtab_i,
+++	.num_private_args	= N(ap_privtab_i),
+++#if IW_HANDLER_VERSION >= 7
+++    .get_wireless_stats = rlk_inic_get_wireless_stats,
+++#endif
+++#if WIRELESS_EXT > 15
+++//	.spy_offset	= offsetof(struct hostap_interface, spy_data),
+++#endif /* WIRELESS_EXT > 15 */
+++};
+++
++ #endif /* __IW_HANDLER_H__*/
++ 
 +diff -ruN inic-pristine/comm/raconfig.c inic-work/comm/raconfig.c
 +--- a/comm/raconfig.c	2020-07-26 16:22:08.000000000 +0200
-++++ b/comm/raconfig.c	2026-12-14 21:07:50.814154790 +0100
-+@@ -279,23 +279,15 @@
+++++ b/comm/raconfig.c	2026-12-14 22:03:58.765327260 +0100
++@@ -213,6 +213,7 @@
++ }
++ 
++ extern const struct iw_handler_def rlk_inic_iw_handler_def;
+++extern const struct iw_handler_def rlk_inic_iw_handler_def_ap;
++ struct iw_handler_def* get_wireless_handler(void)
++ {
++     return (struct iw_handler_def*)&rlk_inic_iw_handler_def;
++@@ -279,23 +280,15 @@
 + 		if (pAd->master && syncmiimac)
 + 		{
 + 			printk("===> Sync Mac with MII master\n");
@@ -12020,7 +12088,35 @@ index 0000000..75b8eb2
 + 		}
 + 	}
 + 	else
-+@@ -414,7 +406,7 @@
++@@ -324,17 +317,22 @@
++ 
++ 	RaCfgInitThreads(pAd);
++ 
++-	/* if operation mode is STA */
++-	if (pAd->RaCfgObj.opmode == 0)
+++	/*
+++	 * Register the WEXT handlers in AP mode too: iwconfig and iwpriv need
+++	 * them. CONFIG_WIRELESS_EXT was removed from the kernel, the option is
+++	 * CONFIG_WEXT_CORE now.
+++	 */
++ 	{
++ 		printk("====> WIRELESS_EXT=%d, HANDLER_VERSION=%d\n", WIRELESS_EXT, IW_HANDLER_VERSION);
++ #if WIRELESS_EXT >= 12
++ #if IW_HANDLER_VERSION < 7
++ 		//dev->get_wireless_stats = rlk_inic_get_wireless_stats;
++ #endif // IW_HANDLER_VERSION < 7 //
++-#if defined(CONFIG_WIRELESS_EXT)
++-		//dev->wireless_handlers = (struct iw_handler_def *) &rlk_inic_iw_handler_def;
++-		dev->wireless_handlers = get_wireless_handler();
+++#if defined(CONFIG_WEXT_CORE)
+++		if (pAd->RaCfgObj.opmode)
+++			dev->wireless_handlers = (struct iw_handler_def *)&rlk_inic_iw_handler_def_ap;
+++		else
+++			dev->wireless_handlers = get_wireless_handler();
++ #endif
++ #endif
++ 	}
++@@ -414,7 +412,7 @@
 + #endif
 + 	HndlTask new_task;
 + 
@@ -12029,7 +12125,7 @@ index 0000000..75b8eb2
 + 		return;
 + 
 + 	if (pAd->RaCfgObj.fw_upload_counter >= max_fw_upload)
-+@@ -715,7 +707,6 @@
++@@ -715,7 +713,6 @@
 + 			curr_task.func(curr_task.arg);
 + 	}
 + 
@@ -12037,7 +12133,7 @@ index 0000000..75b8eb2
 + 	printk("%s: RaCfgBacklogThread Exit Complete\n", pAd->RaCfgObj.MainDev->name);
 + 	return 0;
 + }
-+@@ -945,7 +936,6 @@
++@@ -945,7 +942,6 @@
 + 		dev_kfree_skb(skb);
 + 	}
 + 
@@ -12045,7 +12141,7 @@ index 0000000..75b8eb2
 + 	printk("%s: RaCfgTaskThread Exit Complete\n", pAd->RaCfgObj.MainDev->name);
 + 	return 0;
 + }
-+@@ -1070,7 +1060,7 @@
++@@ -1070,7 +1066,7 @@
 + 
 + 	if (len > 0)
 + 	{
@@ -12054,7 +12150,7 @@ index 0000000..75b8eb2
 + 
 + 		if (len >= CRC_HEADER_LEN)
 + 		{
-+@@ -1154,7 +1144,7 @@
++@@ -1154,7 +1150,7 @@
 + 		}
 + 
 + 		// final CRC = payload CRC + header CRC
@@ -12063,7 +12159,7 @@ index 0000000..75b8eb2
 + 
 + 		if (firmware->crc != crc)
 + 		{
-+@@ -2928,7 +2918,6 @@
++@@ -2928,7 +2924,6 @@
 + 
 + 	struct file *srcf;
 + 	s32 retval, orgfsuid, orgfsgid;
@@ -12071,7 +12167,7 @@ index 0000000..75b8eb2
 + 	s8 *buffer, *tmpbuf, search_buf[30];
 + 	boolean flg_match_ok = FALSE;
 + 	s32 card_free_id, card_nouse_id, card_same_mac_id, card_match_id;
-+@@ -2962,9 +2951,6 @@
++@@ -2962,9 +2957,6 @@
 + 	override_cred->fsgid = 0;
 + 	old_cred = override_creds(override_cred);
 + 
@@ -12081,7 +12177,7 @@ index 0000000..75b8eb2
 + 
 + 	// open card information file
 + 	if (strcmp(mode, "sta") == 0)
-+@@ -3134,7 +3120,6 @@
++@@ -3134,7 +3126,6 @@
 + 
 + 	// close file
 + 	retval = filp_close(srcf, NULL);
