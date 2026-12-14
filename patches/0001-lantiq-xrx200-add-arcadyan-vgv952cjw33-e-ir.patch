@@ -21025,10 +21025,10 @@ index 0000000..dfd30b2
 +}
 diff --git a/package/kernel/ralink_inic/patches/001-kernel-6.12-port.patch b/package/kernel/ralink_inic/patches/001-kernel-6.12-port.patch
 new file mode 100644
-index 0000000..057064d
+index 0000000..34bc054
 --- /dev/null
 +++ b/package/kernel/ralink_inic/patches/001-kernel-6.12-port.patch
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,306 @@
 +diff -ruN inic-pristine/comm/crc32.c inic-work/comm/crc32.c
 +--- a/comm/crc32.c	2020-07-26 16:22:08.000000000 +0200
 ++++ b/comm/crc32.c	2026-12-14 20:16:23.887049539 +0100
@@ -21114,7 +21114,7 @@ index 0000000..057064d
 + 
 +diff -ruN inic-pristine/comm/raconfig.c inic-work/comm/raconfig.c
 +--- a/comm/raconfig.c	2020-07-26 16:22:08.000000000 +0200
-++++ b/comm/raconfig.c	2026-12-14 22:03:58.765327260 +0100
+++++ b/comm/raconfig.c	2026-12-14 23:43:23.417717602 +0100
 +@@ -213,6 +213,7 @@
 + }
 + 
@@ -21222,7 +21222,51 @@ index 0000000..057064d
 + 
 + 		if (firmware->crc != crc)
 + 		{
-+@@ -2928,7 +2924,6 @@
++@@ -2816,13 +2812,22 @@
++ 	int j;
++ 	char *p = mac_addr;
++ 	struct net_device *dev = pAd->RaCfgObj.MainDev;
+++	u8 main_addr[ETH_ALEN];
++ 
++ 	for (j = 0; j < MAC_ADDR_LEN; j++)
++ 	{
++-		AtoH(p, &dev->dev_addr[j], 1);
+++		AtoH(p, &main_addr[j], 1);
++ 		p += 3;
++ 	}
++ 
+++	/*
+++	 * Use eth_hw_addr_set(): the kernel keeps a copy of the address in the
+++	 * dev_addrs list. A direct write into dev->dev_addr leaves that copy
+++	 * stale, and the kernel prints "Incorrect netdev->dev_addr" warnings
+++	 * on interface open and on module unload.
+++	 */
+++	eth_hw_addr_set(dev, main_addr);
+++
++ 	for (j = 0; j < pAd->RaCfgObj.BssidNum; j++)
++ 	{
++ 		struct net_device *mbss_dev = pAd->RaCfgObj.MBSSID[j].MSSIDDev;
++@@ -2839,8 +2844,7 @@
++ 		}
++ 		else
++ 		pAd->RaCfgObj.MBSSID[j].Bssid[5] += j;
++-		memmove(mbss_dev->dev_addr,
++-				pAd->RaCfgObj.MBSSID[j].Bssid, MAC_ADDR_LEN);
+++		eth_hw_addr_set(mbss_dev, pAd->RaCfgObj.MBSSID[j].Bssid);
++ 		printk("Update MAC(%d)=%02x:%02x:%02x:%02x:%02x:%02x\n",
++ 			   j, 
++ 			   mbss_dev->dev_addr[0],
++@@ -2859,8 +2863,7 @@
++ 
++ 		memmove(pAd->RaCfgObj.WDS[j].Bssid, 
++ 				dev->dev_addr, MAC_ADDR_LEN);
++-		memmove(wds_dev->dev_addr,
++-				pAd->RaCfgObj.WDS[j].Bssid, MAC_ADDR_LEN);
+++		eth_hw_addr_set(wds_dev, pAd->RaCfgObj.WDS[j].Bssid);
++ 		printk("Update WDS(%d) MAC=%02x:%02x:%02x:%02x:%02x:%02x\n",
++ 			   j, 
++ 			   wds_dev->dev_addr[0],
++@@ -2928,7 +2931,6 @@
 + 
 + 	struct file *srcf;
 + 	s32 retval, orgfsuid, orgfsgid;
@@ -21230,7 +21274,7 @@ index 0000000..057064d
 + 	s8 *buffer, *tmpbuf, search_buf[30];
 + 	boolean flg_match_ok = FALSE;
 + 	s32 card_free_id, card_nouse_id, card_same_mac_id, card_match_id;
-+@@ -2962,9 +2957,6 @@
++@@ -2962,9 +2964,6 @@
 + 	override_cred->fsgid = 0;
 + 	old_cred = override_creds(override_cred);
 + 
@@ -21240,7 +21284,7 @@ index 0000000..057064d
 + 
 + 	// open card information file
 + 	if (strcmp(mode, "sta") == 0)
-+@@ -3134,7 +3126,6 @@
++@@ -3134,7 +3133,6 @@
 + 
 + 	// close file
 + 	retval = filp_close(srcf, NULL);

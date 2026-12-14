@@ -202,6 +202,12 @@ sysupgrade -n -F openwrt-lantiq-xrx200-arcadyan_vgv952cjw33-e-ir-vpe-squashfs-sy
   `Disconnected`, бо поруч немає цієї мережі (сканування прошивка не підтримує:
   `get_site_survey ... Not supported`). Тому WPA2-рукостискання і DHCP-адресу
   на `wwan` не перевірено;
+- після **Save & Apply** у LuCI драйвер перезавантажується без попереджень
+  ядра: раніше при відкритті і вивантаженні `wl000`/`wl010` було
+  `Incorrect netdev->dev_addr`. Причина — драйвер писав MAC прямо в
+  `dev->dev_addr`; тепер скрізь `eth_hw_addr_set()`. Перевірено 14.12: після
+  `restart` і `rmmod` у `dmesg` немає жодного такого попередження;
+
 - сторінку LuCI **Network → Wi-Fi (iNIC)** у браузері не відкрито: у роутера
   немає пароля root, а LuCI з порожнім паролем віддає 403. Перевірено лише, що
   `wifi.js` віддається (HTTP 200), а JSON меню і ACL валідні;
@@ -226,8 +232,6 @@ sysupgrade -n -F openwrt-lantiq-xrx200-arcadyan_vgv952cjw33-e-ir-vpe-squashfs-sy
 2. **Wi-Fi: `iwpriv` після старту.** Налаштування тепер ідуть через UCI і профіль,
    але серія `iwpriv ... set` після завантаження досі рве керуючий канал
    (`RaCfgWaitSyncRsp`, `ASSERT(user)`). Зміни застосовуються перезапуском
-   драйвера (`/etc/init.d/rt3883 restart`), а не `iwpriv`. Ще треба прибрати
-   попередження `wl010: Incorrect netdev->dev_addr` (другий інтерфейс отримує MAC
-   пізніше, ніж його відкривають).
+   драйвера (`/etc/init.d/rt3883 restart`), а не `iwpriv`.
 3. **DST/DRV у bootloader.** Скрипт `hacked-bootloader` перенесено (mtd-utils, перевірка
    завантаження, підтвердження), але сама процедура небезпечна і не тестувалась.
