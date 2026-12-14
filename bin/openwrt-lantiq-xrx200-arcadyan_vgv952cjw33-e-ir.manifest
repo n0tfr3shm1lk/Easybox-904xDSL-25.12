@@ -74,6 +74,7 @@ kmod-ppp - 6.12.112-r1
 kmod-pppoa - 6.12.112-r1
 kmod-pppoe - 6.12.112-r1
 kmod-pppox - 6.12.112-r1
+kmod-ralink_inic - 6.12.112.1.0.0-r1
 kmod-scsi-core - 6.12.112-r1
 kmod-slhc - 6.12.112-r1
 kmod-usb-common - 6.12.112-r1
@@ -173,6 +174,7 @@ procd - 2026.03.13~58eb263d-r1
 procd-seccomp - 2026.03.13~58eb263d-r1
 procd-ujail - 2026.03.13~58eb263d-r1
 px5g-mbedtls - 11
+ralink_bin - 1.0.0-r1
 rpcd - 2026.10.04~d99f703e-r1
 rpcd-mod-file - 2026.10.04~d99f703e-r1
 rpcd-mod-iwinfo - 2026.10.04~d99f703e-r1
@@ -203,6 +205,7 @@ uhttpd-mod-ubus - 2026.08.24~373145f7-r1
 urandom-seed - 3
 urngd - 2025.10.03~f17e33d9-r1
 usign - 2025.10.03~c4c72b1b-r1
+wireless-tools - 29-r6
 wpad-basic-mbedtls - 2025.08.26~ca266cc2-r6
 wwan - 2019.04.29-r6
 xrx200-rev1.1-phy11g-firmware - 1

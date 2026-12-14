@@ -9,7 +9,7 @@
 
 | Шлях | Що це |
 |---|---|
-| `patches/0001-lantiq-xrx200-add-arcadyan-vgv952cjw33-e-ir.patch` | підтримка пристрою в дереві 25.12: Device Tree, рецепт образу, wiring для LAN/WAN і MAC |
+| `patches/0001-lantiq-xrx200-add-arcadyan-vgv952cjw33-e-ir.patch` | підтримка пристрою в дереві 25.12: Device Tree, рецепт образу, wiring для LAN/WAN і MAC, драйвер Wi-Fi (iNIC) і його прошивка |
 | `configs/easybox-904xdsl-smp.config` | конфіг збірки SMP (2 ядра) |
 | `configs/easybox-904xdsl-vpe.config` | конфіг збірки VPE (порт FXS / VoIP) |
 | `feeds.conf` | фіди з тими самими пінами, що в 25.12.6 |
@@ -36,7 +36,20 @@
 4. **SMP увімкнено в субтаргеті.** `CONFIG_MIPS_MT_SMP=y` уже стоїть у
    `target/linux/lantiq/xrx200/config-6.12`, окремі SMP-патчі з 21.02 більше не потрібні.
    Окремий образ `-smp` лишився лише як звична назва.
-5. **Шляхи sysfs.** Скрипти `lcd-on`, `lcd-off`, `red-led-*`, `temp-show` більше не мають
+5. **Wi-Fi через Ralink RT3883 iNIC.** Wi-Fi на цій платі — не PCI-карта, а окремий
+   SoC Ralink RT3883, який сидить на порту 5 комутатора gswip (RGMII, `fixed-link`
+   1000/full). Він виконує роль точки доступу власною прошивкою, а хост-драйвер лише
+   надсилає йому кадри через Ethernet. Тому mac80211/hostapd не потрібні. Драйвер
+   взято з `https://github.com/Quallenauge/ralink_inic` (коміт `de9a965`) і перенесено
+   на 6.12: `set_fs()`/`mm_segment_t` прибрано (видалено в 5.19), локальний `crc32()`
+   перейменовано на `inic_crc32()` (у ядрі є макрос `crc32`), `dev->dev_addr` тепер
+   `const`, `task_struct->state` → `__state`, `do_exit()` у потоках замінено на `return`.
+   Драйвер користується приватними wireless ioctl (`iwpriv set VLANID=66`), тому патч
+   ядра `409-wireless-select-wext-priv.patch` вмикає `CONFIG_WEXT_PRIV` через `select`
+   (у конфіг його не записати: символ без prompt). Пакети: `package/kernel/ralink_inic`
+   (драйвер + init-скрипт `/etc/init.d/rt3883`) і `package/kernel/ralink_bin`
+   (прошивка у `/lib/firmware/iNIC/RT3883`).
+6. **Шляхи sysfs.** Скрипти `lcd-on`, `lcd-off`, `red-led-*`, `temp-show` більше не мають
    зашитих шляхів: пристрій шукається через `/sys/class/backlight`, `/sys/class/leds`,
    `/sys/class/hwmon`.
 
@@ -121,27 +134,34 @@ sysupgrade -n -F openwrt-lantiq-xrx200-arcadyan_vgv952cjw33-e-ir-vpe-squashfs-sy
 
 - образ із DSA-каскадом (RTL8367RB) прошито на роутер: ядро стартує, драйвер `rtl8365mb`
   піднімає комутатор, порти `lan1`..`lan4` працюють, зв'язок по мережі є. Тобто UBI,
-  `rootfs` і LAN працюють на залізі.
+  `rootfs` і LAN працюють на залізі;
+- драйвер iNIC збирається під 6.12 (`rt3883_iNIC.ko`, 782 КБ) і проходить `modpost`
+  без невизначених символів; ядро зібрано з `CONFIG_WEXT_PRIV=y` і `CONFIG_WEXT_CORE=y`;
+  у sysupgrade-образі є `kmod-ralink_inic`, `ralink_bin` (прошивка `iNIC_ap.bin`
+  576 КБ у `/lib/firmware/iNIC/RT3883`), `wireless-tools` (`iwpriv`) і
+  `/etc/rc.d/S60rt3883` для запуску при завантаженні.
 
 **Не перевірено:**
+
+- чи піднімається Wi-Fi на залізі: збірка з драйвером iNIC ще не прошивалась. Треба
+  перевірити `wlan`-порт, завантаження прошивки, появу `wl000`/`wl010` і роботу
+  точки доступу (лого завантаження від 14.12 ще без цього драйвера);
 
 - швидкість і дуплекс на кожному LAN-порту, а також WAN (окремо не міряні);
 - запис образу в NAND перевірено лише на цьому роутері (Samsung 512 МБ SLC): образ
   записався і завантажився, інші варіанти NAND не перевірялися;
-- LCD, тачпад і Wi-Fi у цих образах не працюють: їх драйвери лежать у фідах
+- LCD і тачпад у цих образах не працюють: їх драйвери лежать у фідах
   easybox904, які ще не портовані (п.1 нижче).
 
 ## Що ще треба доробити (за зростанням складності)
 
 1. **Фіди easybox904.** `openwrt-feeds-easybox904-driver` (fbtft-драйвер ILI9341,
-   `eb904_keypad`, Ralink `inic`) і `-minpkgset` (lcd4linux) зроблені під опkg і ядро 5.4.
-   Їх треба оновити під apk і 6.12, інакше LCD, тачпад і Wi-Fi не працюють.
-   У `feeds.conf` ці рядки закоментовані.
-2. **RTL8367B.** LAN-порти Easybox 904 підключені до комутатора Realtek RTL8367RB, який
-   сидить на RGMII-порту xrx200. У 21.02 ним керував `swconfig`; у 25.12 його немає, тому
-   додано DSA-драйвер (патчі `402`..`408`, каскад двох DSA-комутаторів). Джерело цих
-   патчів — незалежний порт на ядро 6.18: `https://git.disroot.org/jonas8b/easybox-904-xdsl-openwrt-patch`
-   (адаптовано до 6.12: інші імена файлів, `mutex_init` замість `devm_mutex_init`).
-   У попередньому образі цей порт був описаний як один `fixed-link` порт `lan`.
+   `eb904_keypad`) і `-minpkgset` (lcd4linux) зроблені під опkg і ядро 5.4.
+   Їх треба оновити під apk і 6.12, інакше LCD і тачпад не працюють.
+   У `feeds.conf` ці рядки закоментовані. Драйвер Wi-Fi уже не з цих фідів, а з
+   `package/kernel/ralink_inic`.
+2. **Wi-Fi: перевірка на залізі.** Драйвер iNIC збирається, але на роутері ще не
+   запускався. Якщо `wl000` не з'явиться, дивитись у лог на `gswip port 5`, `iNIC`,
+   `Master device` і на значення `reset_gpio` у рядку `iNIC: MAC1=...`.
 3. **DST/DRV у bootloader.** Скрипт `hacked-bootloader` перенесено (mtd-utils, перевірка
    завантаження, підтвердження), але сама процедура небезпечна і не тестувалась.
