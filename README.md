@@ -70,6 +70,23 @@
    `iwpriv ... set` не можна посилати зразу після `insmod`: на залізі від цього
    iNIC замовкає назавжди (`Assertion failed! ... line=2031`). Тому init-скрипт
    їх не робить: прошивка бере SSID, канал і `WDS_VLAN_ID=66` з `iNIC_ap.dat`.
+
+   **Два режими, налаштування з LuCI.** Для iNIC є дві прошивки: точка доступу
+   (`iNIC_ap.bin`) і клієнт (`iNIC_sta.bin`). Драйвер вантажиться з `mode=ap`
+   або `mode=sta`. SSID, пароль, шифрування, канал і режим лежать у
+   `/etc/config/inic`; у LuCI це сторінка **Network → Wi-Fi (iNIC)**
+   (пакет `package/luci-app-inic`). При старті `/etc/init.d/rt3883` бере
+   шаблони з `/usr/share/inic`, підставляє значення з UCI і пише готовий
+   профіль у `/lib/firmware/iNIC/RT3883` (`iNIC_ap.dat` + `iNIC_ap1.dat` або
+   `iNIC_sta.dat` + `iNIC_sta1.dat`). `iwpriv` для цього не потрібен.
+
+   - Файл `iNIC_sta1.dat` обов'язковий: драйвер просить його для другого
+     інтерфейсу `wl010`. Без нього завантаження прошивки падає з
+     `ERROR! can't get target's MAC address, boot fail`.
+   - Клієнт без моста: `wl000` стає інтерфейсом `wwan` (DHCP), його додано в
+     зону `wan` фаєрвола, роутер робить NAT і лишає свою LAN. Галочка
+     «Bridge to LAN» кладе `wl000` у `br-lan`.
+   - Пароля Wi-Fi у репозиторії немає: його вводять у LuCI після прошивки.
 6. **Шляхи sysfs.** Скрипти `lcd-on`, `lcd-off`, `red-led-*`, `temp-show` більше не мають
    зашитих шляхів: пристрій шукається через `/sys/class/backlight`, `/sys/class/leds`,
    `/sys/class/hwmon`.
@@ -171,9 +188,24 @@ sysupgrade -n -F openwrt-lantiq-xrx200-arcadyan_vgv952cjw33-e-ir-vpe-squashfs-sy
   `iNIC AP  Mode:Master  Channel:36`; `iwpriv wl000 set VLANID=66` повертає 0 і після
   30 с; `wl000`/`wl010` входять у `br-lan`;
 
+- режим клієнта перевірено 14.12 на роутері: з `mode 'sta'` скрипт пише
+  профіль із UCI (`SSID=FRITZ!Box 5690`, `AuthMode=WPA2PSK`, `EncrypType=AES`,
+  `WPAPSK=…`), вантажить `iNIC_sta.bin` (v2.4.0.9), отримує
+  `OK! Got target's MAC address, boot done.`, піднімає `wl000`, створює
+  `network.wwan` (DHCP) і додає `wwan` у зону `wan`; `iwpriv wl000 show SSID`
+  показує `FRITZ!Box 5690`, `iwpriv wl000 set ...` повертає 0 і не глушить iNIC;
+
 - чи видно SSID по радіо: перевірити нічим, у хоста немає Wi-Fi-карти. `iwconfig`
   показує порожній `ESSID`, бо драйвер бере його зі свого кешу, а не з прошивки.
   Профіль задає `SSID1=iNIC_AP_1` (5 ГГц) і `iNIC_ap01` (2,4 ГГц);
+- з'єднання з FRITZ!Box 5690 по радіо: `iwpriv wl000 connStatus` показує
+  `Disconnected`, бо поруч немає цієї мережі (сканування прошивка не підтримує:
+  `get_site_survey ... Not supported`). Тому WPA2-рукостискання і DHCP-адресу
+  на `wwan` не перевірено;
+- сторінку LuCI **Network → Wi-Fi (iNIC)** у браузері не відкрито: у роутера
+  немає пароля root, а LuCI з порожнім паролем віддає 403. Перевірено лише, що
+  `wifi.js` віддається (HTTP 200), а JSON меню і ACL валідні;
+
 - чи можна міняти SSID і канал через `iwpriv ... set` пізніше: один `set` після
   завантаження проходить (rc=0), але кілька підряд або `iwconfig`-читання рвуть
   керуючий канал до наступного `insmod`;
@@ -191,11 +223,11 @@ sysupgrade -n -F openwrt-lantiq-xrx200-arcadyan_vgv952cjw33-e-ir-vpe-squashfs-sy
    Їх треба оновити під apk і 6.12, інакше LCD і тачпад не працюють.
    У `feeds.conf` ці рядки закоментовані. Драйвер Wi-Fi уже не з цих фідів, а з
    `package/kernel/ralink_inic`.
-2. **Wi-Fi: налаштування з UCI.** Драйвер стартує, але SSID і канал беруться лише з
-   `iNIC_ap.dat`. Спроба міняти їх через `iwpriv ... set` рве керуючий канал, тому
-   треба або правити профіль у пакеті `ralink_bin`, або полагодити обробку
-   відповідей у `RaCfgWaitSyncRsp` (там `ASSERT(user)` на ответе без `wrq`).
-   Заодно треба прибрати попередження `wl010: Incorrect netdev->dev_addr`
-   (другий інтерфейс отримує MAC пізніше, ніж його відкривають).
+2. **Wi-Fi: `iwpriv` після старту.** Налаштування тепер ідуть через UCI і профіль,
+   але серія `iwpriv ... set` після завантаження досі рве керуючий канал
+   (`RaCfgWaitSyncRsp`, `ASSERT(user)`). Зміни застосовуються перезапуском
+   драйвера (`/etc/init.d/rt3883 restart`), а не `iwpriv`. Ще треба прибрати
+   попередження `wl010: Incorrect netdev->dev_addr` (другий інтерфейс отримує MAC
+   пізніше, ніж його відкривають).
 3. **DST/DRV у bootloader.** Скрипт `hacked-bootloader` перенесено (mtd-utils, перевірка
    завантаження, підтвердження), але сама процедура небезпечна і не тестувалась.

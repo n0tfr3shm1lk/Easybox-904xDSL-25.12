@@ -145,6 +145,7 @@ ltq-vdsl-vr9-vectoring-fw-installer - 6.8.6-r4
 luci - 26.288.56989~75a306d
 luci-app-commands - 26.288.56989~75a306d
 luci-app-firewall - 26.288.56989~75a306d
+luci-app-inic - 1.0.0-r1
 luci-app-package-manager - 26.288.56989~75a306d
 luci-app-ttyd - 26.288.56989~75a306d
 luci-base - 26.288.56989~75a306d
@@ -174,7 +175,7 @@ procd - 2026.03.13~58eb263d-r1
 procd-seccomp - 2026.03.13~58eb263d-r1
 procd-ujail - 2026.03.13~58eb263d-r1
 px5g-mbedtls - 11
-ralink_bin - 1.0.0-r1
+ralink_bin - 1.0.0-r2
 rpcd - 2026.10.04~d99f703e-r1
 rpcd-mod-file - 2026.10.04~d99f703e-r1
 rpcd-mod-iwinfo - 2026.10.04~d99f703e-r1
