@@ -11510,10 +11510,10 @@ index 0000000..ff0601c
 +esac
 diff --git a/package/kernel/ralink_inic/files/etc/init.d/rt3883.init b/package/kernel/ralink_inic/files/etc/init.d/rt3883.init
 new file mode 100755
-index 0000000..e031698
+index 0000000..bb0df40
 --- /dev/null
 +++ b/package/kernel/ralink_inic/files/etc/init.d/rt3883.init
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,111 @@
 +#!/bin/sh /etc/rc.common
 +# Start the Ralink RT3883 iNIC (Wi-Fi of the Easybox 904 xDSL).
 +# The iNIC is an own SoC on gswip port 5 (RGMII), so it needs no PCIe and
@@ -11553,19 +11553,21 @@ index 0000000..e031698
 +        $(( (0x$6 + $id) % 0x100 ))
 +}
 +
-+# The iNIC reset line is pin 21 of the VR9 GPIO controller. The kernel sets
-+# the gpiochip base at boot, so the number is built from the base in sysfs.
++# The iNIC reset line is pin 21 of the VR9 GPIO controller (shown as
++# "GPIO 21 --> + 462 = 483" in the old 21.02 init script, where the chip base
++# was 462). The kernel sets the gpiochip base at boot: in 25.12 the controller
++# is called "gpio-xway" and its base is 512, so the number is base + 21.
 +gpio_reset_num() {
 +    for c in /sys/class/gpio/gpiochip*; do
 +        case "$(cat "$c/label" 2>/dev/null)" in
-+            *1e100000*)
++            *gpio-xway*|*1e100000*)
 +                echo $(( $(cat "$c/base") + 21 ))
 +                return 0
 +                ;;
 +        esac
 +    done
-+    # no label match: the first chip usually starts at 0, so pin 21 is 21
-+    echo 21
++    echo "iNIC: no gpio-xway chip, will use 533" >&2
++    echo 533
 +}
 +
 +load_module() {
@@ -11586,9 +11588,16 @@ index 0000000..e031698
 +    echo "iNIC: MAC1=$MAC1 MAC2=$MAC2 reset_gpio=$reset_gpio master=$master"
 +
 +    ip link set dev "$master" up
++    # Send the module messages and errors to the kernel log (dmesg).
 +    insmod "/lib/modules/$(uname -r)/rt3883_iNIC.ko" \
 +        mode=ap miimaster="$master" mac="$MAC1" mac2="$MAC2" \
-+        reset_gpio="$reset_gpio" || return 1
++        reset_gpio="$reset_gpio" 2>&1 | while read -r line; do
++            echo "iNIC insmod: $line" > /dev/kmsg
++        done
++    [ -d /sys/class/net/wl000 ] || {
++        echo "iNIC: wl000 did not appear, Wi-Fi not started" > /dev/kmsg
++        return 1
++    }
 +
 +    # Upload profile and firmware, then bring the interfaces up.
 +    ip link set dev wl000 up
@@ -13637,6 +13646,18 @@ index d637714..afa22e3 100644
  	avm,fritz3370-rev2-hynix|\
  	avm,fritz3370-rev2-micron)
  		lan_mac=$(fritz_tffs -n maca -i $(find_mtd_part "tffs (1)"))
+diff --git a/target/linux/lantiq/xrx200/base-files/lib/upgrade/platform.sh b/target/linux/lantiq/xrx200/base-files/lib/upgrade/platform.sh
+index f100309..c2c532b 100755
+--- a/target/linux/lantiq/xrx200/base-files/lib/upgrade/platform.sh
++++ b/target/linux/lantiq/xrx200/base-files/lib/upgrade/platform.sh
+@@ -9,6 +9,7 @@ platform_do_upgrade() {
+ 	local board=$(board_name)
+ 
+ 	case "$board" in
++	arcadyan,vgv952cjw33-e-ir|\
+ 	arcadyan,vrv9510kwac23|\
+ 	avm,fritz3370-rev2-hynix|\
+ 	avm,fritz3370-rev2-micron|\
 diff --git a/target/linux/lantiq/xrx200/config-6.12 b/target/linux/lantiq/xrx200/config-6.12
 index ad8a454..1f41356 100644
 --- a/target/linux/lantiq/xrx200/config-6.12
