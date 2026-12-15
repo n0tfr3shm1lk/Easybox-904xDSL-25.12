@@ -40,13 +40,13 @@
 - Ядро RTMP/MLME/WMM спільне: обробка кадрів, черги, таймери, регулювання
   швидкості, WPA. Це видно і за рядками (`PeerBeaconAndProbeRspSanity`,
   `MlmeUpdateTxRates`, `RTMPUpdateLegacyTxSetting`), і за збігом коду.
-- 28 ділянок розміром від 512 байт збігаються побайтово. Найбільші:
+- 27 ділянок розміром від 512 байт збігаються побайтово. Найбільші:
 
 ```
-STA 0x0f64e0-0x0f6e68  AP 0x0e4580-0x0e4758  2440 байт
+STA 0x0f64e0-0x0f6dc0  AP 0x0e4580-0x0e4e60  2272 байт
 STA 0x0d4b88-0x0d5308  AP 0x0bf380-0x0bfb00  1920 байт
-STA 0x0d2b10-0x0d3250  AP 0x0bd308-0x0bd6b8  1856 байт
-STA 0x0d43b8-0x0d4998  AP 0x0bebb0-0x0bf108  1504 байт
+STA 0x0d2b10-0x0d3248  AP 0x0bd308-0x0bda40  1848 байт
+STA 0x0d43b8-0x0d4990  AP 0x0bebb0-0x0bf188  1496 байт
 STA 0x0f02b8-0x0f0848  AP 0x0d9618-0x0d9ba8  1424 байт
 ```
 
