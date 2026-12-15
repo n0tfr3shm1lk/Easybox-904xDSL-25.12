@@ -21025,10 +21025,23 @@ index 0000000..dfd30b2
 +}
 diff --git a/package/kernel/ralink_inic/patches/001-kernel-6.12-port.patch b/package/kernel/ralink_inic/patches/001-kernel-6.12-port.patch
 new file mode 100644
-index 0000000..34bc054
+index 0000000..5e5c471
 --- /dev/null
 +++ b/package/kernel/ralink_inic/patches/001-kernel-6.12-port.patch
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,541 @@
++diff -ruN inic-pristine/comm/apcli.c inic-work/comm/apcli.c
++--- a/comm/apcli.c	2020-07-26 16:22:08.000000000 +0200
+++++ b/comm/apcli.c	2026-12-15 00:43:57.911956007 +0100
++@@ -131,8 +131,7 @@
++ 			//ad_p->RaCfgObj.APCLI[apcli_index].Bssid[5] += apcli_index;
++ 			ad_p->RaCfgObj.APCLI[apcli_index].Bssid[5] += ad_p->RaCfgObj.BssidNum + apcli_index;
++ 		}
++-		memmove(new_dev_p->dev_addr,
++-				ad_p->RaCfgObj.APCLI[apcli_index].Bssid, MAC_ADDR_LEN);
+++		eth_hw_addr_set(new_dev_p, ad_p->RaCfgObj.APCLI[apcli_index].Bssid);
++ 
++ 		/* init operation functions */
++ 		new_dev_p->netdev_ops = &netdev_ops;
 +diff -ruN inic-pristine/comm/crc32.c inic-work/comm/crc32.c
 +--- a/comm/crc32.c	2020-07-26 16:22:08.000000000 +0200
 ++++ b/comm/crc32.c	2026-12-14 20:16:23.887049539 +0100
@@ -21054,8 +21067,74 @@ index 0000000..34bc054
 + #endif /* __CRC_H */
 +diff -ruN inic-pristine/comm/ioctl.c inic-work/comm/ioctl.c
 +--- a/comm/ioctl.c	2020-07-26 16:22:08.000000000 +0200
-++++ b/comm/ioctl.c	2026-12-14 20:16:23.886049574 +0100
-+@@ -177,7 +177,6 @@
+++++ b/comm/ioctl.c	2026-12-15 01:39:13.542266030 +0100
++@@ -37,14 +37,15 @@
++ }
++ 
++ int RTMPIoctlHandler(
++-					iNIC_PRIVATE *pAd, 
++-					int cmd,
++-					IW_TYPE type,
++-					int dev_id,
++-					struct iwreq *wrq,
++-					char *kernel_data,
++-					boolean bIW_Handler)
+++						iNIC_PRIVATE *pAd, 
+++						int cmd,
+++						IW_TYPE type,
+++						int dev_id,
+++						struct iwreq *wrq,
+++						char *kernel_data,
+++						boolean bIW_Handler)
++ {
+++
++ 	static unsigned short seq = 0;
++ 	unsigned char *buffer;
++ 	unsigned char *p;
++@@ -52,6 +53,27 @@
++ 	unsigned short cmd_type = 0;
++ 	int total;
++ 
+++        /*
+++	 * Queries that the iNIC firmware answers, but after which it stops
+++	 * handling SET commands. iwconfig sends them, and then every later
+++	 * "iwpriv set" fails with "timeout(2 secs)". Answer them here.
+++	 *
+++	 *   0x8b15 SIOCGIWAP, 0x8b1b SIOCGIWESSID - checked on the hardware.
+++	 *   0x8b2b/0x8b23/0x8b25 (encode, power, retry) - the firmware does not
+++	 *   implement them and answers with an error status only.
+++	 */
+++        /*
+++         * Do not forward the WEXT GET queries to the iNIC. Measured on the
+++         * hardware: after some of them (SIOCGIWNAME, SIOCGIWESSID, SIOCGIWAP)
+++         * the firmware stops answering SET commands, and every later
+++         * "iwpriv set" fails with "timeout(2 secs): cmd=8be2 no response"
+++         * until the router is rebooted. SET commands keep working, so GETs
+++         * are answered by the driver or reported as unsupported.
+++         */
+++        if (cmd == 0x8b05 || cmd == 0x8b07 || cmd == 0x8b15 || cmd == 0x8b1b ||
+++            cmd == 0x8b2b || cmd == 0x8b23 || cmd == 0x8b25)
+++                return -EOPNOTSUPP;
+++
++         //if (!netif_running(pAd->RaCfgObj.MBSSID[0].MSSIDDev))
++         if (!is_fw_running(pAd)) // fw not running
++         {
++@@ -135,7 +157,13 @@
++ 
++ 		do{
++ 			rspValue = RaCfgWaitSyncRsp(pAd, cmd, seq++, wrq, kernel_data, 2);
++-			if(rspValue < 0){
+++			/*
+++			 * Only a missing answer is worth a second try. A command the
+++			 * iNIC firmware does not know answers with an error status, and
+++			 * sending it again just fills the command channel of the iNIC
+++			 * until it stops answering.
+++			 */
+++			if(rspValue == -ETIMEDOUT){
++ 				SendFragmentPackets(pAd, cmd_type, cmd, seq, type, dev_id, buffer, (p - buffer));
++ 				pAd->RaCfgObj.RPKTInfo.retry--;
++ 			}else{
++@@ -177,7 +205,6 @@
 + 	s32             retval;
 + 	kuid_t			orgfsuid;
 + 	kgid_t			orgfsgid;
@@ -21063,7 +21142,7 @@ index 0000000..34bc054
 + 	u8              WriteEEPROM[EEPROM_SIZE];
 + 	UINT32          FileLength = 0;
 + 
-+@@ -202,9 +201,6 @@
++@@ -202,9 +229,6 @@
 + 	override_cred->fsgid = GLOBAL_ROOT_GID;
 + 	old_cred = (struct cred *)override_creds(override_cred);
 + 
@@ -21073,7 +21152,7 @@ index 0000000..34bc054
 + 	do
 + 	{
 + 		/* open the bin file */
-+@@ -263,7 +259,6 @@
++@@ -263,7 +287,6 @@
 + 	}
 + 
 + 	/* restore */
@@ -21081,6 +21160,41 @@ index 0000000..34bc054
 + 	revert_creds(old_cred);
 + 	put_cred(override_cred);
 + 	DBGPRINT("<=== %s (ret=%d)\n", __FUNCTION__, ret);
++diff -ruN inic-pristine/comm/iwhandler.c inic-work/comm/iwhandler.c
++--- a/comm/iwhandler.c	2020-07-26 16:22:08.000000000 +0200
+++++ b/comm/iwhandler.c	2026-12-15 01:31:17.672299308 +0100
++@@ -118,17 +118,21 @@
++         return -EINVAL;
++     }
++ 
++-	force_net_running(dev);
++-//	DBGPRINT("IOCTL::%s ==>\n", __FUNCTION__);
+++	/*
+++	 * Answer the name here, do not ask the iNIC. The firmware stops
+++	 * answering SET commands after the host asks it for the name, so one
+++	 * iwconfig run used to make all later "iwpriv set" commands fail with
+++	 * "timeout(2 secs): cmd=8be2 no response". This was measured on the
+++	 * hardware: set, iwconfig, set -> second set fails; without this query
+++	 * 30 set commands in a row succeed.
+++	 */
+++	(void)bss_index;
+++	(void)cmd;
+++	(void)wrq;
+++	(void)rc;
+++	strscpy(name, rt->RaCfgObj.opmode ? "iNIC AP" : "Ralink STA", IFNAMSIZ);
++ 
++-	ASSERT(extra == NULL);
++-	memset(&wrq, 0, sizeof(struct iwreq));
++-
++-//	printk("IOCTL command: %04x\n", cmd);
++-	rc = RTMPIoctlHandler(rt, cmd, IW_NAME_TYPE, bss_index, &wrq, extra, TRUE);
++-	strncpy(name, wrq.u.name, IFNAMSIZ);    
++-
++-	return rc;
+++	return 0;
++ }
++ 
++ int rt_ioctl_siwfreq_wrapper(struct net_device *dev,
 +diff -ruN inic-pristine/comm/iwhandler.h inic-work/comm/iwhandler.h
 +--- a/comm/iwhandler.h	2020-07-26 16:22:08.000000000 +0200
 ++++ b/comm/iwhandler.h	2026-12-14 22:03:51.214492781 +0100
@@ -21112,9 +21226,22 @@ index 0000000..34bc054
 ++
 + #endif /* __IW_HANDLER_H__*/
 + 
++diff -ruN inic-pristine/comm/mbss.c inic-work/comm/mbss.c
++--- a/comm/mbss.c	2020-07-26 16:22:08.000000000 +0200
+++++ b/comm/mbss.c	2026-12-15 00:43:57.871956943 +0100
++@@ -128,8 +128,7 @@
++ 		else
++ 			pAd->RaCfgObj.MBSSID[bss_index].Bssid[5] += bss_index;
++ 
++-		memmove(new_dev_p->dev_addr,
++-				pAd->RaCfgObj.MBSSID[bss_index].Bssid, MAC_ADDR_LEN);
+++		eth_hw_addr_set(new_dev_p, pAd->RaCfgObj.MBSSID[bss_index].Bssid);
++ 
++ 		/* init operation functions */
++ 		Netdev_Ops[bss_index].ndo_open		= MBSS_VirtualIF_Open;
 +diff -ruN inic-pristine/comm/raconfig.c inic-work/comm/raconfig.c
 +--- a/comm/raconfig.c	2020-07-26 16:22:08.000000000 +0200
-++++ b/comm/raconfig.c	2026-12-14 23:43:23.417717602 +0100
+++++ b/comm/raconfig.c	2026-12-15 01:31:17.667299395 +0100
 +@@ -213,6 +213,7 @@
 + }
 + 
@@ -21222,7 +21349,102 @@ index 0000000..34bc054
 + 
 + 		if (firmware->crc != crc)
 + 		{
-+@@ -2816,13 +2812,22 @@
++@@ -1842,11 +1838,14 @@
++ 	int status = NDIS_STATUS_SUCCESS;
++ 	unsigned short accumulate = 0;
++ 	char *accumulate_buffer = NULL;
+++	int user_space = 0;
++ 	int rc;
++ 
++ 	if (wrq)
++ 	{
++ 		user = (char *)wrq->u.data.pointer;
+++		/* Size of the buffer behind the pointer, for kernel buffers. */
+++		user_space = wrq->u.data.length;
++ 		wrq->u.data.length = 0;
++ 	}
++ 
++@@ -1891,7 +1890,7 @@
++ 		} else if(rc == 0) {
++ //			DBGPRINT("Back Log FIFO is empty");
++ 			printk("timeout(%d secs): cmd=%04x no response\n", secs, cmd);
++-			status = -EFAULT;
+++			status = -ETIMEDOUT;
++ 			return status;
++ 		}
++ 
++@@ -2023,17 +2022,27 @@
++ 			dev_kfree_skb(skb);
++ 			return status;
++ 		case RACFG_CMD_TYPE_COPY_TO_USER | RACFG_CMD_TYPE_RSP_FLAG:
++-			ASSERT(wrq);
++-
++ 			if(!wrq)
++ 			{
++-				status = -EINVAL;
+++				/* Nobody waits for the data, drop it and stay in sync. */
++ 				break;
++-			}			
+++			}
+++
++ 			if (len > 0)
++ 			{
++-				ASSERT(user);
++-				//printk("Received copy_to_user %d bytes\n", len);
+++				u8 *dst = user;
+++				int space = user_space;
+++
+++				/*
+++				 * The WEXT wrappers in iwhandler.c do not always carry a user
+++				 * buffer: rt_ioctl_giwpoint_wrapper() leaves the pointer NULL
+++				 * and expects the data in the kernel buffer "extra"
+++				 * (kernel_data here), so the kernel can give it to iwconfig.
+++				 * iwpriv commands put a kernel buffer into wrq->u.data.pointer.
+++				 * Only a real read() from user space needs copy_to_user().
+++				 */
+++				if (!dst)
+++					dst = (u8 *)kernel_data;
++ 
++ #ifdef INBAND_DEBUG
++ 				hex_dump("COPY_TO_USER recevied:", skb->data, skb->len);
++@@ -2049,15 +2058,33 @@
++ 					range->scan_capa = IW_SCAN_CAPA_ESSID | IW_SCAN_CAPA_CHANNEL;
++ 				}
++ 
++-				if (copy_to_user(user, payload, len))
+++				if (!dst)
+++				{
+++					/* no space to store it, but the answer is consumed */
+++					break;
+++				}
+++
+++				if (virt_addr_valid(dst))
+++				{
+++					/* kernel buffer: keep inside its size */
+++					if (space > 0 && len > space - accumulate)
+++						len = space - accumulate;
+++					if (len > 0)
+++					{
+++						memmove(dst + accumulate, payload, len);
+++						accumulate += len;
+++						wrq->u.data.length = accumulate;
+++					}
+++				}
+++				else if (copy_to_user(dst + accumulate, payload, len))
++ 				{
++ 					status = -EFAULT;
++ 					break;
++ 				}
++ 				else
++ 				{
++-					user += len; 
++-					wrq->u.data.length += len;
+++					accumulate += len;
+++					wrq->u.data.length = accumulate;
++ 				}
++ 			}
++ 			break;
++@@ -2816,13 +2843,22 @@
 + 	int j;
 + 	char *p = mac_addr;
 + 	struct net_device *dev = pAd->RaCfgObj.MainDev;
@@ -21246,7 +21468,7 @@ index 0000000..34bc054
 + 	for (j = 0; j < pAd->RaCfgObj.BssidNum; j++)
 + 	{
 + 		struct net_device *mbss_dev = pAd->RaCfgObj.MBSSID[j].MSSIDDev;
-+@@ -2839,8 +2844,7 @@
++@@ -2839,8 +2875,7 @@
 + 		}
 + 		else
 + 		pAd->RaCfgObj.MBSSID[j].Bssid[5] += j;
@@ -21256,7 +21478,7 @@ index 0000000..34bc054
 + 		printk("Update MAC(%d)=%02x:%02x:%02x:%02x:%02x:%02x\n",
 + 			   j, 
 + 			   mbss_dev->dev_addr[0],
-+@@ -2859,8 +2863,7 @@
++@@ -2859,8 +2894,7 @@
 + 
 + 		memmove(pAd->RaCfgObj.WDS[j].Bssid, 
 + 				dev->dev_addr, MAC_ADDR_LEN);
@@ -21266,7 +21488,7 @@ index 0000000..34bc054
 + 		printk("Update WDS(%d) MAC=%02x:%02x:%02x:%02x:%02x:%02x\n",
 + 			   j, 
 + 			   wds_dev->dev_addr[0],
-+@@ -2928,7 +2931,6 @@
++@@ -2928,7 +2962,6 @@
 + 
 + 	struct file *srcf;
 + 	s32 retval, orgfsuid, orgfsgid;
@@ -21274,7 +21496,7 @@ index 0000000..34bc054
 + 	s8 *buffer, *tmpbuf, search_buf[30];
 + 	boolean flg_match_ok = FALSE;
 + 	s32 card_free_id, card_nouse_id, card_same_mac_id, card_match_id;
-+@@ -2962,9 +2964,6 @@
++@@ -2962,9 +2995,6 @@
 + 	override_cred->fsgid = 0;
 + 	old_cred = override_creds(override_cred);
 + 
@@ -21284,7 +21506,7 @@ index 0000000..34bc054
 + 
 + 	// open card information file
 + 	if (strcmp(mode, "sta") == 0)
-+@@ -3134,7 +3133,6 @@
++@@ -3134,7 +3164,6 @@
 + 
 + 	// close file
 + 	retval = filp_close(srcf, NULL);
@@ -21324,6 +21546,19 @@ index 0000000..34bc054
 + 	boolean                     bDebugShow;
 + 	unsigned char               HeartBeatCount;
 + 	//unsigned char               RebootCount;
++diff -ruN inic-pristine/comm/wds.c inic-work/comm/wds.c
++--- a/comm/wds.c	2020-07-26 16:22:08.000000000 +0200
+++++ b/comm/wds.c	2026-12-15 00:43:57.880956732 +0100
++@@ -118,8 +118,7 @@
++ 
++ 		memmove(ad_p->RaCfgObj.WDS[wds_index].Bssid, 
++ 				main_dev_p->dev_addr, MAC_ADDR_LEN);
++-		memmove(new_dev_p->dev_addr,
++-				ad_p->RaCfgObj.WDS[wds_index].Bssid, MAC_ADDR_LEN);
+++		eth_hw_addr_set(new_dev_p, ad_p->RaCfgObj.WDS[wds_index].Bssid);
++ 
++ 		/* init operation functions */
++ 		netdev_ops[wds_index].ndo_open		= WDS_VirtualIF_Open;
 +diff -ruN inic-pristine/Makefile inic-work/Makefile
 +--- a/Makefile	2020-07-26 16:22:08.000000000 +0200
 ++++ b/Makefile	2026-12-14 20:16:23.888049504 +0100
