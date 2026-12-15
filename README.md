@@ -232,10 +232,11 @@ sysupgrade -n -F openwrt-lantiq-xrx200-arcadyan_vgv952cjw33-e-ir-vpe-squashfs-sy
   секцію типу `radio`, а в конфігу секція має тип `inic` з іменем `radio`.
   Тепер `form.NamedSection('radio', 'inic')`;
 
-- прошивку iNIC розібрано: завантажувач + LZMA + заголовок, розпакований образ
-  MIPS32 на `0x80000000`. Порівняння AP/STA і скрипт розпакування — у
-  `docs/inic-firmware.md` і `tools/inic-fw.py`. Патч образу на залізі не
-  перевірено;
+- прошивку iNIC розібрано й декомпільовано: завантажувач + LZMA + заголовок,
+  розпакований образ MIPS32/MIPS16e на `0x80001000` (AP v2.5.1.3, STA v2.4.0.9).
+  Псевдо-C ключових функцій — у `docs/decompiled/`, скрипти Ghidra — у
+  `tools/ghidra/`, опис і порівняння AP/STA — у `docs/inic-firmware.md`,
+  розпакування — `tools/inic-fw.py`. Патч образу на залізі не перевірено;
 
 - керуючий канал після старту (перевірено 15.12 на роутері): 30 команд
   `iwpriv wl000 set Channel=N` підряд повертають 0, таймаутів у `dmesg` немає;

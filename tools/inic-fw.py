@@ -8,7 +8,10 @@ The image has three parts:
   end-40 - end      40-byte trailer: flags, build id, version, date, length.
 
 The LZMA stream unpacks to a raw MIPS32 little-endian image. It loads at
-0x80000000. The trailer length field is the file size minus 40.
+0x80001000 (mixed MIPS32/MIPS16e code). The outer trailer length field is
+the file size minus 40. The raw image ends with its own 40-byte trailer in
+the same format: its length field is the raw size minus 40, so those last
+40 bytes are metadata, not code.
 
 Usage:
   inic-fw.py unpack iNIC_ap.bin out.bin
@@ -43,7 +46,19 @@ def unpack(data):
     return raw, stub, trailer
 
 
+def fix_inner_trailer(raw):
+    # The raw image ends with a second copy of the 40-byte trailer. Update
+    # its length field if the patched image changed size.
+    if (len(raw) >= TRAILER_LEN and
+            raw[-TRAILER_LEN:-TRAILER_LEN + 4] == b'\x01\x08\x14\x18'):
+        raw = bytearray(raw)
+        struct.pack_into('<I', raw, len(raw) - 4, len(raw) - TRAILER_LEN)
+        raw = bytes(raw)
+    return raw
+
+
 def pack(raw, stub, trailer):
+    raw = fix_inner_trailer(raw)
     filt = [{'id': lzma.FILTER_LZMA1, 'dict_size': DICT,
              'lc': 3, 'lp': 0, 'pb': 2}]
     comp = bytearray(lzma.compress(raw, format=lzma.FORMAT_ALONE, filters=filt))
@@ -57,8 +72,8 @@ def pack(raw, stub, trailer):
 def info(data):
     stub, comp, trailer = split(data)
     raw, _, _ = unpack(data)
-    ver = trailer[8:16].strip(b'\0"').decode('ascii', 'replace')
-    date = trailer[16:32].strip(b'\0"').decode('ascii', 'replace')
+    ver = trailer[8:20].strip(b'\0"').decode('ascii', 'replace')
+    date = trailer[20:32].strip(b'\0"').decode('ascii', 'replace')
     print('file        %d bytes' % len(data))
     print('stub        %d bytes' % len(stub))
     print('compressed  %d bytes' % len(comp))
