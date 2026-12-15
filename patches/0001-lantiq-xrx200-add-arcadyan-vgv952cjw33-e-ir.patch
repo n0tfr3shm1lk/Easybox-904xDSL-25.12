@@ -21599,10 +21599,10 @@ index 0000000..5778ff4
 +# call BuildPackage - OpenWrt buildroot signature
 diff --git a/package/luci-app-inic/htdocs/luci-static/resources/view/inic/wifi.js b/package/luci-app-inic/htdocs/luci-static/resources/view/inic/wifi.js
 new file mode 100644
-index 0000000..0d600dd
+index 0000000..f19c76b
 --- /dev/null
 +++ b/package/luci-app-inic/htdocs/luci-static/resources/view/inic/wifi.js
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,78 @@
 +'use strict';
 +'require view';
 +'require form';
@@ -21623,7 +21623,8 @@ index 0000000..0d600dd
 +		m = new form.Map('inic', _('Wi-Fi (Ralink iNIC)'),
 +			_('The iNIC runs its own firmware. It starts again after Save & Apply.'));
 +
-+		s = m.section(form.TypedSection, 'radio', _('Wi-Fi'));
++		/* The config has one named section: config inic 'radio'. */
++		s = m.section(form.NamedSection, 'radio', 'inic', _('Wi-Fi'));
 +		s.anonymous = true;
 +
 +		o = s.option(form.ListValue, 'mode', _('Mode'));

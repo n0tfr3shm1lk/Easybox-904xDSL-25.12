@@ -226,9 +226,16 @@ sysupgrade -n -F openwrt-lantiq-xrx200-arcadyan_vgv952cjw33-e-ir-vpe-squashfs-sy
   `dev->dev_addr`; тепер скрізь `eth_hw_addr_set()`. Перевірено 14.12: після
   `restart` і `rmmod` у `dmesg` немає жодного такого попередження;
 
-- сторінку LuCI **Network → Wi-Fi (iNIC)** у браузері не відкрито: у роутера
-  немає пароля root, а LuCI з порожнім паролем віддає 403. Перевірено лише, що
-  `wifi.js` віддається (HTTP 200), а JSON меню і ACL валідні;
+- сторінку LuCI **Network → Wi-Fi (iNIC)** перевірено 15.12 у headless Chromium:
+  вона показує поля Mode, SSID, Encryption, Password, Channel, Bridge і поточні
+  значення з `/etc/config/inic`. Раніше сторінка була порожня: форма шукала
+  секцію типу `radio`, а в конфігу секція має тип `inic` з іменем `radio`.
+  Тепер `form.NamedSection('radio', 'inic')`;
+
+- прошивку iNIC розібрано: завантажувач + LZMA + заголовок, розпакований образ
+  MIPS32 на `0x80000000`. Порівняння AP/STA і скрипт розпакування — у
+  `docs/inic-firmware.md` і `tools/inic-fw.py`. Патч образу на залізі не
+  перевірено;
 
 - керуючий канал після старту (перевірено 15.12 на роутері): 30 команд
   `iwpriv wl000 set Channel=N` підряд повертають 0, таймаутів у `dmesg` немає;
