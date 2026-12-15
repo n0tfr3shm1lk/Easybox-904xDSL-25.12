@@ -5,7 +5,7 @@ The image has three parts:
 
   0x0000 - 0x2ec0   MIPS boot stub (LZMA decoder). Same bytes in AP and STA.
   0x2ec0 - end-40   LZMA stream (props 0x5d, dictionary 8 MiB).
-  end-40 - end      40-byte trailer: flags, build id, version, date, length.
+  end-40 - end      40-byte trailer: magic, CRC32, version, date, size.
 
 The LZMA stream unpacks to a raw MIPS32 little-endian image. It loads at
 0x80001000 (mixed MIPS32/MIPS16e code). The outer trailer length field is
@@ -22,6 +22,7 @@ Usage:
 import lzma
 import struct
 import sys
+import zlib
 
 STUB_LEN = 0x2EC0
 TRAILER_LEN = 40
@@ -48,10 +49,12 @@ def unpack(data):
 
 def fix_inner_trailer(raw):
     # The raw image ends with a second copy of the 40-byte trailer. Update
-    # its length field if the patched image changed size.
+    # its CRC and length fields if the patched image changed.
     if (len(raw) >= TRAILER_LEN and
             raw[-TRAILER_LEN:-TRAILER_LEN + 4] == b'\x01\x08\x14\x18'):
         raw = bytearray(raw)
+        struct.pack_into('<I', raw, len(raw) - 36,
+                         zlib.crc32(bytes(raw[:-TRAILER_LEN])) & 0xffffffff)
         struct.pack_into('<I', raw, len(raw) - 4, len(raw) - TRAILER_LEN)
         raw = bytes(raw)
     return raw
@@ -64,9 +67,12 @@ def pack(raw, stub, trailer):
     comp = bytearray(lzma.compress(raw, format=lzma.FORMAT_ALONE, filters=filt))
     # Python writes "unknown size" (all 0xff). The iNIC stub reads the real size.
     comp[5:13] = struct.pack('<Q', len(raw))
+    payload = stub + bytes(comp)
     tr = bytearray(trailer)
-    struct.pack_into('<I', tr, 36, STUB_LEN + len(comp))
-    return stub + bytes(comp) + bytes(tr)
+    # The driver checks CRC32(payload) before it starts the iNIC.
+    struct.pack_into('<I', tr, 4, zlib.crc32(payload) & 0xffffffff)
+    struct.pack_into('<I', tr, 36, len(payload))
+    return payload + bytes(tr)
 
 
 def info(data):
@@ -78,9 +84,11 @@ def info(data):
     print('stub        %d bytes' % len(stub))
     print('compressed  %d bytes' % len(comp))
     print('unpacked    %d bytes' % len(raw))
+    crc = struct.unpack('<I', trailer[4:8])[0]
+    calc = zlib.crc32(data[:-TRAILER_LEN]) & 0xffffffff
     print('version     %s (%s)' % (ver, date))
-    print('build id    0x%08x' % struct.unpack('<I', trailer[4:8])[0])
-    print('length      %d' % struct.unpack('<I', trailer[36:40])[0])
+    print('crc         0x%08x%s' % (crc, '' if crc == calc else ' (MISMATCH)'))
+    print('size        %d' % struct.unpack('<I', trailer[36:40])[0])
 
 
 def main(argv):
